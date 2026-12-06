@@ -4,13 +4,12 @@ COPY --from=ghcr.io/astral-sh/uv:0.12.10 /uv /usr/local/bin/uv
 WORKDIR /app
 
 ENV UV_PROJECT_ENVIRONMENT=/opt/venv \
-    UV_LINK_MODE=copy \
     OMP_NUM_THREADS=2 \
     OPENBLAS_NUM_THREADS=1 \
     PYTHONDONTWRITEBYTECODE=1
 
 COPY pyproject.toml uv.lock ./
-RUN uv sync --locked --no-dev --no-install-project --no-python-downloads \
+RUN uv sync --no-cache --locked --no-dev --no-install-project --no-python-downloads \
     && groupadd --system imoex \
     && useradd --system --gid imoex --create-home imoex \
     && install -d -o imoex -g imoex /app/runtime /app/certs
