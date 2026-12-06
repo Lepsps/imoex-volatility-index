@@ -27,14 +27,19 @@ jobs:
           persist-credentials: false
       - name: Set up Python and uv
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        env:
+          UV_PYTHON_INSTALL_DIR: ${{ runner.temp }}/imoex-python
         with:
           version: "0.12.10"
           python-version: "3.12.14"
           require-checksums: true
-      - name: Run Ruff and pytest
+      - name: Install test dependencies
+        run: uv sync --locked --no-install-project
+      - name: Run Ruff
         run: |
-          uv sync --locked --no-install-project
           uv run --no-sync --no-env-file ruff check --no-cache --extend-exclude=".env,.env.*,*.env" .
+      - name: Run pytest
+        run: |
           uv run --no-sync --no-env-file python -m pytest -q -p no:cacheprovider
 
   build:
