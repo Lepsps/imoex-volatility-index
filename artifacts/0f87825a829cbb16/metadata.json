@@ -1,0 +1,90 @@
+{
+  "format_version": 2,
+  "method": "ridge",
+  "features": [
+    "abs_return_1",
+    "rms_5",
+    "rms_22"
+  ],
+  "parameters": {
+    "alpha": 10.0
+  },
+  "horizon": 5,
+  "unit": "percent_per_session",
+  "prediction_floor": 0,
+  "target": "sqrt(mean(square(next_5_close_to_close_percentage_returns)))",
+  "validation_mae_pp": 0.5308801774526215,
+  "validation_fold_mae_pp": {
+    "ridge": [
+      0.29480104510024446,
+      0.5124301708846518,
+      0.785409316372968
+    ],
+    "boost_close": [
+      0.2719167595353973,
+      0.49846081247433904,
+      0.7950282857722504
+    ],
+    "boost_ohlc": [
+      0.2910874001332019,
+      0.5018379119466028,
+      0.7777064084753603
+    ]
+  },
+  "selection_reason": "Ridge within the validation MAE tolerance",
+  "ridge_tie_pp": 0.01,
+  "strong_threshold_pct": 1.4902503204714714,
+  "validation_start": "2024-01-01",
+  "test_start": "2025-01-01",
+  "fit": {
+    "rows": 1113,
+    "first_forecast": "2015-02-09",
+    "last_forecast": "2024-12-24",
+    "last_fact": "2024-12-30"
+  },
+  "validation": {
+    "rows": 111,
+    "first_forecast": "2024-02-02",
+    "last_forecast": "2024-12-24",
+    "last_fact": "2024-12-30"
+  },
+  "test": {
+    "rows": 479,
+    "first_forecast": "2025-01-03",
+    "last_forecast": "2026-11-20",
+    "last_fact": "2026-11-27"
+  },
+  "complete_ohlc_examples": 1597,
+  "used_ohlc_comparison": true,
+  "eligible_test_examples": 479,
+  "complete_ohlc_test_examples": 479,
+  "eligible_close_examples": 1597,
+  "source_sha256": "8bebcd6e7c4a00b6623e2a0b0fcc5e63f355aa58841408da142e93de63844f33",
+  "timeline_sha256": "a40777a045d9e01ad4d4b557ad26ae5b8820bc617188dba7aa486655e5d0be79",
+  "calendar_sha256": "b4b47cfe5d3cb2351c514f11994c31902b00283b615eaa26fdc6be38fdce8a81",
+  "calendar_source": "moex_main_sessions",
+  "calendar_coverage": {
+    "from": "2026-12-01",
+    "till": "2027-01-31"
+  },
+  "source_files": {
+    "train.py": "8c464d0f91cfcf258310d3ebb323c47553d07cc65e3455ae3875d816355891b7",
+    "features.py": "e9aac2891663f3de3594d90f2e3ea3098fedbb1572703e14a4b39886e243d01c",
+    "evaluation.py": "a979cbab0813212d4a21d17284b1aaf5067c71fbb03765e735ac0d7be41c373f",
+    "moex_data.py": "b5a1a8f1720211fd689d1d85817558c44fcc6df9a45ec9920e502bf32ddf0ef9"
+  },
+  "versions": {
+    "python": "3.12.14",
+    "numpy": "2.5.5",
+    "pandas": "3.1.1",
+    "sklearn": "1.9.1",
+    "joblib": "1.6.0"
+  },
+  "model_version": "0f87825a829cbb16",
+  "model_sha256": "8a7634f398b419df592353f0cf6661e553f85909fadef0b274aac75ee7ab1398",
+  "report_sha256": {
+    "metrics.csv": "af6bdbac228e5882c8d4d18c10b8ba050567f2be179c6a908b8e2ae416ff268f",
+    "experiment_predictions.csv": "e3d8bc0c2b3371947aa75adbf6104abe6b1f3a811e4ab10a98d6cbacb2d7fe01",
+    "test_predictions.csv": "7780dd1ea928d90c0c2e7f1f79fa94a82a136acf40812fa249f1ec5b1762f43e"
+  }
+}

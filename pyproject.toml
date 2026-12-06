@@ -1,0 +1,27 @@
+[project]
+name = "imoex-volatility"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi>=0.115,<1",
+    "joblib>=1.4,<2",
+    "numpy>=2,<3",
+    "pandas>=2.2,<4",
+    "plotly>=6,<7",
+    "pydantic>=2.9,<3",
+    "scikit-learn>=1.6,<2",
+    "uvicorn>=0.30,<1",
+]
+
+[dependency-groups]
+dev = ["httpx>=0.28,<1", "pytest>=8,<10", "ruff>=0.12,<1"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "UP"]

@@ -1,0 +1,82 @@
+name: IMOEX CI/CD
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: imoex-ci-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  IMOEX_IMAGE: imoex-volatility:${{ github.sha }}-${{ github.run_id }}
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6.1.0
+        with:
+          persist-credentials: false
+      - name: Run Ruff and pytest
+        run: >-
+          docker run --rm
+          --user "$(id -u):$(id -g)"
+          --mount "type=bind,source=${GITHUB_WORKSPACE},target=/workspace"
+          --workdir /workspace
+          --env UV_PROJECT_ENVIRONMENT=/tmp/imoex-venv
+          --env UV_CACHE_DIR=/tmp/imoex-uv-cache
+          --env OMP_NUM_THREADS=2
+          --env OPENBLAS_NUM_THREADS=1
+          --env PYTHONDONTWRITEBYTECODE=1
+          ghcr.io/astral-sh/uv:0.12.10-python3.12-bookworm-slim
+          sh -ec 'uv sync --locked --no-install-project --no-python-downloads &&
+          /tmp/imoex-venv/bin/ruff check --no-cache --extend-exclude=".env,.env.*,*.env" . &&
+          /tmp/imoex-venv/bin/python -m pytest -q -p no:cacheprovider'
+
+  build:
+    needs: test
+    if: github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch
+    runs-on: [self-hosted, linux, imoex-vps]
+    steps:
+      - uses: actions/checkout@v6.1.0
+        with:
+          persist-credentials: false
+      - name: Build the release image
+        run: |
+          test -s ui/dist/component.js
+          test -s ui/dist/component.css
+          docker build --tag "$IMOEX_IMAGE" .
+
+  deploy:
+    needs: build
+    runs-on: [self-hosted, linux, imoex-vps]
+    env:
+      IMOEX_PUBLIC_URL: ${{ vars.IMOEX_PUBLIC_URL }}
+      IMOEX_CA_FILE: /etc/imoex-volatility/moex-ca.pem
+    steps:
+      - uses: actions/checkout@v6.1.0
+        with:
+          persist-credentials: false
+      - name: Start the release and verify readiness
+        run: |
+          : "${IMOEX_PUBLIC_URL:?Set IMOEX_PUBLIC_URL in Actions variables}"
+          if [[ ! -s "$IMOEX_CA_FILE" || ! -r "$IMOEX_CA_FILE" ]]; then
+            printf 'MOEX CA bundle is missing or unreadable at %s\n' "$IMOEX_CA_FILE" >&2
+            exit 1
+          fi
+          export IMOEX_DOMAIN="${IMOEX_PUBLIC_URL%/}"
+          export IMOEX_CADDY_CONFIG_SHA="$(sha256sum Caddyfile | cut -d ' ' -f1)"
+          docker image inspect "$IMOEX_IMAGE" >/dev/null
+          release_dir="$HOME/imoex-volatility"
+          mkdir -p "$release_dir"
+          install -m 0644 compose.yaml Caddyfile "$release_dir/"
+          cd "$release_dir"
+          docker compose --env-file /dev/null --project-name imoex-volatility config --quiet
+          docker compose --env-file /dev/null --project-name imoex-volatility \
+            up --detach --no-build --pull missing --wait --wait-timeout 120
+          curl --fail --silent --show-error --retry 8 --retry-all-errors --retry-delay 4 \
+            --connect-timeout 5 --max-time 10 "$IMOEX_DOMAIN/readyz"

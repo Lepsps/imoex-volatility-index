@@ -1,0 +1,41 @@
+services:
+  app:
+    build: .
+    image: "${IMOEX_IMAGE:-imoex-volatility:local}"
+    restart: unless-stopped
+    expose:
+      - "8501"
+    volumes:
+      - runtime:/app/runtime
+      - type: bind
+        source: "${IMOEX_CA_FILE:-./certs/moex-ca.pem}"
+        target: /app/certs/moex-ca.pem
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD", "/opt/venv/bin/python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8501/readyz', timeout=3).close()"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    labels:
+      ru.imoex-volatility.caddy-config: "${IMOEX_CADDY_CONFIG_SHA:-manual}"
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      SITE_ADDRESS: "${IMOEX_DOMAIN:-http://localhost}"
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+volumes:
+  runtime:
+  caddy_data:
+  caddy_config:

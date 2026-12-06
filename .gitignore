@@ -1,0 +1,46 @@
+# Python and test output
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Frontend caches
+node_modules/
+.npm/
+*.tsbuildinfo
+/ui/.generated/
+
+# Editor and system files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+*.swp
+*~
+*.log
+
+# Local configuration
+.env
+.env.*
+*.env
+certs/
+
+# Local project files and superseded outputs
+/.check-*/
+/.streamlit/
+/runtime/
+/data/*.lock
+/data/imoex_supervised.csv
+/data/confirmed_no_main_session.csv
+/artifacts/3c071f7294160ed1/
+/static/imoex-glass-background-hd.webp
+/ui/dist/imoex-glass-background-hd.webp
+/plan.progress.md
+AGENTS.md
+DESIGN.md
+DEFENSE.md

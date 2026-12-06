@@ -1,0 +1,78 @@
+{
+  "method": "ridge",
+  "features": [
+    "abs_return_1",
+    "rms_5",
+    "rms_22"
+  ],
+  "parameters": {
+    "alpha": 10.0
+  },
+  "horizon": 5,
+  "unit": "percent_per_session",
+  "prediction_floor": 0,
+  "target": "sqrt(mean(square(next_5_close_to_close_percentage_returns)))",
+  "validation_mae_pp": 0.5308801774526215,
+  "validation_fold_mae_pp": {
+    "ridge": [
+      0.29480104510024446,
+      0.5124301708846518,
+      0.785409316372968
+    ],
+    "boost_close": [
+      0.2719167595353973,
+      0.49846081247433904,
+      0.7950282857722504
+    ],
+    "boost_ohlc": [
+      0.2910874001332019,
+      0.5018379119466028,
+      0.7777064084753603
+    ]
+  },
+  "selection_reason": "Ridge within the validation MAE tolerance",
+  "ridge_tie_pp": 0.01,
+  "strong_threshold_pct": 1.4902503204714714,
+  "validation_start": "2024-01-01",
+  "test_start": "2025-01-01",
+  "fit": {
+    "rows": 1113,
+    "first_forecast": "2015-02-09",
+    "last_forecast": "2024-12-24",
+    "last_fact": "2024-12-30"
+  },
+  "validation": {
+    "rows": 111,
+    "first_forecast": "2024-02-02",
+    "last_forecast": "2024-12-24",
+    "last_fact": "2024-12-30"
+  },
+  "test": {
+    "rows": 263,
+    "first_forecast": "2025-02-07",
+    "last_forecast": "2026-11-20",
+    "last_fact": "2026-11-27"
+  },
+  "complete_ohlc_examples": 1376,
+  "used_ohlc_comparison": true,
+  "eligible_test_examples": 263,
+  "complete_ohlc_test_examples": 263,
+  "eligible_close_examples": 1376,
+  "source_sha256": "8bebcd6e7c4a00b6623e2a0b0fcc5e63f355aa58841408da142e93de63844f33",
+  "calendar_sha256": "c7dac2347855c23d6651dde53031fbaef0683e52d0806deaeb522fffcc1e8578",
+  "source_files": {
+    "train.py": "17ef8dc79841b4970ef9b0999184c15aae4770cee47237f2d8d83bd566531132",
+    "features.py": "03e7e51bca1d0ea0950e940295c295eff61a2a57749842d1d6fe31705fc9c0a3",
+    "evaluation.py": "cea956e78784520bc0bcdb7dd48326c718feaf80068a9f78318215fba632e9ba",
+    "moex_data.py": "4e9e7a53fb322f0c687b015f6bdd5a638992b3d43d5b9eca08b3bead409f67f7"
+  },
+  "versions": {
+    "python": "3.12.14",
+    "numpy": "2.5.5",
+    "pandas": "3.1.1",
+    "sklearn": "1.9.1",
+    "joblib": "1.6.0"
+  },
+  "model_version": "4159fe2601c8961f",
+  "model_sha256": "8a7634f398b419df592353f0cf6661e553f85909fadef0b274aac75ee7ab1398"
+}

@@ -1,0 +1,50 @@
+{
+  "history": {
+    "columns": [
+      "BOARDID",
+      "SECID",
+      "TRADEDATE",
+      "SHORTNAME",
+      "NAME",
+      "CLOSE",
+      "OPEN",
+      "HIGH",
+      "LOW",
+      "VALUE",
+      "DURATION",
+      "YIELD",
+      "DECIMALS",
+      "CAPITALIZATION",
+      "CURRENCYID",
+      "DIVISOR",
+      "TRADINGSESSION",
+      "VOLUME",
+      "TRADE_SESSION_DATE",
+      "RECALC_DATE"
+    ],
+    "data": [
+      [
+        "SNDX",
+        "IMOEX",
+        "2026-11-27",
+        "\u0418\u043d\u0434\u0435\u043a\u0441 \u041c\u043e\u0441\u0411\u0438\u0440\u0436\u0438",
+        "\u0418\u043d\u0434\u0435\u043a\u0441 \u041c\u043e\u0441\u0411\u0438\u0440\u0436\u0438",
+        2366.53,
+        2343.68,
+        2377.3,
+        2329.32,
+        53830770217.14,
+        0,
+        0,
+        2,
+        5888642757591.303,
+        "RUB",
+        2488299883.6111,
+        "1",
+        null,
+        "2026-11-27",
+        null
+      ]
+    ]
+  }
+}
