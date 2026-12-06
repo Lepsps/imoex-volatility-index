@@ -17,25 +17,25 @@ env:
 jobs:
   test:
     runs-on: ubuntu-24.04
+    env:
+      OMP_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
     steps:
       - uses: actions/checkout@v6.1.0
         with:
           persist-credentials: false
+      - name: Set up Python and uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.12.10"
+          python-version: "3.12.14"
+          require-checksums: true
       - name: Run Ruff and pytest
-        run: >-
-          docker run --rm
-          --user "$(id -u):$(id -g)"
-          --mount "type=bind,source=${GITHUB_WORKSPACE},target=/workspace"
-          --workdir /workspace
-          --env UV_PROJECT_ENVIRONMENT=/tmp/imoex-venv
-          --env UV_CACHE_DIR=/tmp/imoex-uv-cache
-          --env OMP_NUM_THREADS=2
-          --env OPENBLAS_NUM_THREADS=1
-          --env PYTHONDONTWRITEBYTECODE=1
-          ghcr.io/astral-sh/uv:0.12.10-python3.12-bookworm-slim
-          sh -ec 'uv sync --locked --no-install-project --no-python-downloads &&
-          /tmp/imoex-venv/bin/ruff check --no-cache --extend-exclude=".env,.env.*,*.env" . &&
-          /tmp/imoex-venv/bin/python -m pytest -q -p no:cacheprovider'
+        run: |
+          uv sync --locked --no-install-project
+          uv run --no-sync --no-env-file ruff check --no-cache --extend-exclude=".env,.env.*,*.env" .
+          uv run --no-sync --no-env-file python -m pytest -q -p no:cacheprovider
 
   build:
     needs: test
