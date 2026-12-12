@@ -3,8 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "astryx theme build ui/briefing.theme.ts --out ui/.generated/briefing.css && npm run typecheck && node ui/build.mjs",
-    "typecheck": "tsc --noEmit -p ui/tsconfig.json",
+    "build": "npm run typecheck && node ui/build.mjs",
+    "typecheck": "astryx theme build ui/briefing.theme.ts --out ui/.generated/briefing.css && tsc --noEmit -p ui/tsconfig.json",
+    "format:check": "prettier --check \"ui/*.{ts,tsx,mjs}\" \"tests/ui/*.mjs\" \"!**/.env*\" \"!**/*.env*\"",
     "test:ui": "node tests/ui/dom.mjs && node tests/ui/browser.mjs",
     "test:dom": "node tests/ui/dom.mjs"
   },
@@ -22,6 +23,12 @@
     "esbuild": "0.28.2",
     "linkedom": "0.18.15",
     "playwright": "1.62.1",
+    "prettier": "3.9.5",
     "typescript": "6.0.3"
+  },
+  "prettier": {
+    "printWidth": 110,
+    "singleQuote": true,
+    "bracketSpacing": false
   }
 }

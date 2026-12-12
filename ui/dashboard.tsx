@@ -1,5 +1,5 @@
 // Adapted from the Astryx Dashboard template (Meta Platforms, Inc. and affiliates, MIT).
-import React, {useEffect, useState} from 'react';
+import {useEffect, useState} from 'react';
 import {Button} from '@astryxdesign/core/Button';
 import {Layout, LayoutContent} from '@astryxdesign/core/Layout';
 import {StatusDot} from '@astryxdesign/core/StatusDot';

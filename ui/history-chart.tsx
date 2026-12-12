@@ -1,4 +1,4 @@
-import React, {useEffect, useRef, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {oddsLabels} from './direction';
 import type {HistoryPoint} from './dashboard';
 import {day, number, percent} from './format';
