@@ -1,5 +1,6 @@
 """One-time evaluation and independently gated direction releases."""
 
+import hashlib
 import json
 import sqlite3
 from contextlib import closing
@@ -113,6 +114,12 @@ def read_json(path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def _file_hash(path):
+    # The validation report can be much larger than the model.
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
 def verified(out):
     meta = read_json(out / "metadata.json")
     if (
@@ -134,7 +141,7 @@ def verified(out):
         "eligible_dates.csv",
     }
     if set(meta["sha256"]) != required or any(
-        td.digest(out / name) != sha for name, sha in meta["sha256"].items()
+        _file_hash(out / name) != sha for name, sha in meta["sha256"].items()
     ):
         raise ValueError("Повреждён комплект направления")
     if meta["versions"] != dict(
@@ -276,7 +283,7 @@ def summarize(out, name, meta, forecast, refs, signs=None):
 
 def hashes(out, prefix):
     return {
-        f"{prefix}_{name}": td.digest(out / f"{prefix}_{name}")
+        f"{prefix}_{name}": _file_hash(out / f"{prefix}_{name}")
         for name in [
             "predictions.csv",
             "metrics.csv",

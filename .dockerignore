@@ -35,6 +35,7 @@ certs/
 **/*.env
 !direction_artifacts/
 !direction_artifacts/active_model.json
+!direction_artifacts/candidate.json
 !direction_artifacts/*/
 !direction_artifacts/*/metadata.json
 !direction_artifacts/*/protocol.json

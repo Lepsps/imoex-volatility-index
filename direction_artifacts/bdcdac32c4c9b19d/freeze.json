@@ -1,0 +1,24 @@
+{
+  "cutoff": "2026-11-27",
+  "model_version": "bdcdac32c4c9b19d",
+  "observation": {
+    "exclusions": [
+      "before_freeze",
+      "offline",
+      "published",
+      "replay",
+      "pending",
+      "late",
+      "unknown"
+    ],
+    "first_session": "2026-12-14",
+    "limit": 60
+  },
+  "recorded_at_utc": "2026-12-11T23:00:39.069300+00:00",
+  "sha256": {
+    "test_calibration.csv": "a3ee49bc428882609d762ef48ea668fe3164f61abb398ecdbb13c8f37a87bd94",
+    "test_metrics.csv": "873c5b871f2ef2d850b21c7e95a78ae8e197812a17c4e38e640d20ab30300aa9",
+    "test_predictions.csv": "69ddc0d78e6a7f5d7f5eb52961f7a751f138ee8981853b81073786f781986596",
+    "test_summary.json": "0477dc156e4a7f0ed39a73f6c586f9004479144d865ad03dbdbb1c2a685355d1"
+  }
+}

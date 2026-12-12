@@ -18,6 +18,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, FiniteFloat, computed_field
 
+from direction_service import DEFAULT as DIRECTION_ARTIFACTS
 from forecast import (
     DEFAULT_DATABASE,
     Forecast,
@@ -344,8 +345,10 @@ app = create_app()
 def create_demo() -> FastAPI:
     """Explicit local-only factory, separate database and no ISS access."""
     work = ROOT / "runtime" / "direction-work"
+    # Existing installations may have their own locally selected candidate.
+    source = work if (work / "candidate.json").is_file() else DIRECTION_ARTIFACTS
     return create_app(
         work / "demo.sqlite3",
         offline=True,
-        demo_direction=work / active_version(work, pointer="candidate.json"),
+        demo_direction=source / active_version(source, pointer="candidate.json"),
     )

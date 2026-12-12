@@ -205,3 +205,28 @@ def test_release_switch_and_rollback_preserve_predictions(
     assert ds.public_log(db)[0] == original
     assert forecast.current_forecast(db, ridge) == current
     assert len(forecast.forecast_log(db)) == 1
+
+
+def test_packaged_demo_works_without_runtime_and_does_not_activate(
+    tmp_path, monkeypatch
+):
+    from fastapi.testclient import TestClient
+
+    import app
+
+    # A fresh checkout contains the candidate but no database or shadow journal.
+    monkeypatch.setattr(app, "ROOT", tmp_path)
+    assert not (tmp_path / "runtime").exists()
+    with TestClient(app.create_demo()) as client:
+        response = client.get("/api/dashboard")
+        assert response.status_code == 200
+        payload = response.json()
+        assert payload["offline"] and payload["direction_status"] == "experimental"
+        assert payload["direction"]["model_version"] == "bdcdac32c4c9b19d"
+        assert payload["direction"]["as_of_date"] == payload["forecast"]["as_of_date"]
+        assert payload["direction"]["thresholds"] == []
+        assert len(payload["direction_history"]) == 479
+        assert payload["direction_published"] == []
+    assert not (tmp_path / "runtime" / "forecast.sqlite3").exists()
+    with pytest.raises(ValueError, match="подтверждения допуска"):
+        ds.load_bundle(ds.DEFAULT / "bdcdac32c4c9b19d")

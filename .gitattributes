@@ -1,0 +1,9 @@
+# Training and release checksums refer to exact file bytes.
+direction_artifacts/** -text
+direction_artifacts/*/model.joblib binary
+direction_artifacts/*/validation_predictions.csv -diff
+artifacts/** -text
+data/imoex_daily.csv -text
+data/imoex_daily.meta.json -text
+data/main_session_calendar.csv -text
+*.py text eol=lf

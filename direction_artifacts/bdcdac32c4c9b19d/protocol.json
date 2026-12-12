@@ -1,0 +1,573 @@
+{
+  "approval": "first 60 mature on_time shadow dates after freeze, ordered by as_of_date",
+  "baseline_tie": "expanding",
+  "baselines": [
+    "expanding",
+    "last252",
+    "momentum_sign"
+  ],
+  "binning": [
+    "binary",
+    "five@1",
+    "five@2",
+    "seven"
+  ],
+  "blocks": [
+    5,
+    10,
+    20
+  ],
+  "calibration": [
+    "raw",
+    "sigmoid",
+    "isotonic"
+  ],
+  "candidates": [
+    [
+      "short",
+      {
+        "C": 0.1
+      },
+      "binary"
+    ],
+    [
+      "short",
+      {
+        "C": 1.0
+      },
+      "binary"
+    ],
+    [
+      "short",
+      {
+        "C": 10.0
+      },
+      "binary"
+    ],
+    [
+      "short",
+      {
+        "max_depth": 2,
+        "max_iter": 50
+      },
+      "binary"
+    ],
+    [
+      "short",
+      {
+        "max_depth": 2,
+        "max_iter": 100
+      },
+      "binary"
+    ],
+    [
+      "short",
+      {
+        "max_depth": 3,
+        "max_iter": 50
+      },
+      "binary"
+    ],
+    [
+      "short",
+      {
+        "max_depth": 3,
+        "max_iter": 100
+      },
+      "binary"
+    ],
+    [
+      "trend",
+      {
+        "C": 0.1
+      },
+      "binary"
+    ],
+    [
+      "trend",
+      {
+        "C": 1.0
+      },
+      "binary"
+    ],
+    [
+      "trend",
+      {
+        "C": 10.0
+      },
+      "binary"
+    ],
+    [
+      "trend",
+      {
+        "max_depth": 2,
+        "max_iter": 50
+      },
+      "binary"
+    ],
+    [
+      "trend",
+      {
+        "max_depth": 2,
+        "max_iter": 100
+      },
+      "binary"
+    ],
+    [
+      "trend",
+      {
+        "max_depth": 3,
+        "max_iter": 50
+      },
+      "binary"
+    ],
+    [
+      "trend",
+      {
+        "max_depth": 3,
+        "max_iter": 100
+      },
+      "binary"
+    ],
+    [
+      "momentum",
+      {
+        "C": 0.1
+      },
+      "binary"
+    ],
+    [
+      "momentum",
+      {
+        "C": 1.0
+      },
+      "binary"
+    ],
+    [
+      "momentum",
+      {
+        "C": 10.0
+      },
+      "binary"
+    ],
+    [
+      "momentum",
+      {
+        "max_depth": 2,
+        "max_iter": 50
+      },
+      "binary"
+    ],
+    [
+      "momentum",
+      {
+        "max_depth": 2,
+        "max_iter": 100
+      },
+      "binary"
+    ],
+    [
+      "momentum",
+      {
+        "max_depth": 3,
+        "max_iter": 50
+      },
+      "binary"
+    ],
+    [
+      "momentum",
+      {
+        "max_depth": 3,
+        "max_iter": 100
+      },
+      "binary"
+    ],
+    [
+      "volatility",
+      {
+        "C": 0.1
+      },
+      "binary"
+    ],
+    [
+      "volatility",
+      {
+        "C": 1.0
+      },
+      "binary"
+    ],
+    [
+      "volatility",
+      {
+        "C": 10.0
+      },
+      "binary"
+    ],
+    [
+      "volatility",
+      {
+        "max_depth": 2,
+        "max_iter": 50
+      },
+      "binary"
+    ],
+    [
+      "volatility",
+      {
+        "max_depth": 2,
+        "max_iter": 100
+      },
+      "binary"
+    ],
+    [
+      "volatility",
+      {
+        "max_depth": 3,
+        "max_iter": 50
+      },
+      "binary"
+    ],
+    [
+      "volatility",
+      {
+        "max_depth": 3,
+        "max_iter": 100
+      },
+      "binary"
+    ],
+    [
+      "ohlc",
+      {
+        "C": 0.1
+      },
+      "binary"
+    ],
+    [
+      "ohlc",
+      {
+        "C": 1.0
+      },
+      "binary"
+    ],
+    [
+      "ohlc",
+      {
+        "C": 10.0
+      },
+      "binary"
+    ],
+    [
+      "ohlc",
+      {
+        "max_depth": 2,
+        "max_iter": 50
+      },
+      "binary"
+    ],
+    [
+      "ohlc",
+      {
+        "max_depth": 2,
+        "max_iter": 100
+      },
+      "binary"
+    ],
+    [
+      "ohlc",
+      {
+        "max_depth": 3,
+        "max_iter": 50
+      },
+      "binary"
+    ],
+    [
+      "ohlc",
+      {
+        "max_depth": 3,
+        "max_iter": 100
+      },
+      "binary"
+    ],
+    [
+      "regime",
+      {
+        "C": 0.1
+      },
+      "binary"
+    ],
+    [
+      "regime",
+      {
+        "C": 1.0
+      },
+      "binary"
+    ],
+    [
+      "regime",
+      {
+        "C": 10.0
+      },
+      "binary"
+    ],
+    [
+      "regime",
+      {
+        "max_depth": 2,
+        "max_iter": 50
+      },
+      "binary"
+    ],
+    [
+      "regime",
+      {
+        "max_depth": 2,
+        "max_iter": 100
+      },
+      "binary"
+    ],
+    [
+      "regime",
+      {
+        "max_depth": 3,
+        "max_iter": 50
+      },
+      "binary"
+    ],
+    [
+      "regime",
+      {
+        "max_depth": 3,
+        "max_iter": 100
+      },
+      "binary"
+    ],
+    [
+      "all",
+      {
+        "C": 0.1
+      },
+      "binary"
+    ],
+    [
+      "all",
+      {
+        "C": 1.0
+      },
+      "binary"
+    ],
+    [
+      "all",
+      {
+        "C": 10.0
+      },
+      "binary"
+    ],
+    [
+      "all",
+      {
+        "max_depth": 2,
+        "max_iter": 50
+      },
+      "binary"
+    ],
+    [
+      "all",
+      {
+        "max_depth": 2,
+        "max_iter": 100
+      },
+      "binary"
+    ],
+    [
+      "all",
+      {
+        "max_depth": 3,
+        "max_iter": 50
+      },
+      "binary"
+    ],
+    [
+      "all",
+      {
+        "max_depth": 3,
+        "max_iter": 100
+      },
+      "binary"
+    ],
+    [
+      "short",
+      {
+        "C": 1.0
+      },
+      "five@1"
+    ],
+    [
+      "short",
+      {
+        "C": 1.0
+      },
+      "five@2"
+    ],
+    [
+      "short",
+      {
+        "C": 1.0
+      },
+      "seven"
+    ],
+    [
+      "all",
+      {
+        "C": 1.0
+      },
+      "five@1"
+    ],
+    [
+      "all",
+      {
+        "C": 1.0
+      },
+      "five@2"
+    ],
+    [
+      "all",
+      {
+        "C": 1.0
+      },
+      "seven"
+    ],
+    [
+      "short",
+      {
+        "max_depth": 2,
+        "max_iter": 50
+      },
+      "seven"
+    ]
+  ],
+  "clip": 1e-15,
+  "code": {
+    "direction_evaluation.py": "52bcb0a6694659fbf3e963797b1a43665d4bc69de16ea6285159f21db40bdefd",
+    "evaluation.py": "1ee510779e4da5ac9e5803acbef4f529a2603bbb9d095ab91b15dbdec01012f3",
+    "features.py": "ccd73f07e92e6cda1d50283eda03a5cf1b87bc90a923171f922bf145cc8de496",
+    "moex_data.py": "5760e032d45d570914b7cd4c719b1a45c4bbbd6e9a91aeaa0862a71e320cc631",
+    "train_direction.py": "0f1a773fd703a4fb974dd67aee70a3da5072506a77e71d97648cb500aec12b5d"
+  },
+  "confidence": 0.95,
+  "cutoff": "2026-11-27",
+  "edges": [
+    0,
+    0.3,
+    0.4,
+    0.45,
+    0.55,
+    0.6,
+    0.7,
+    1
+  ],
+  "event_calibration": "calibrate growth; preserve conditional masses of nested events",
+  "features": {
+    "momentum": [
+      "rsi_14",
+      "roc_12",
+      "run"
+    ],
+    "ohlc": [
+      "range_pct",
+      "gap_pct",
+      "body_pct",
+      "close_position"
+    ],
+    "regime": [
+      "drawdown_20",
+      "above_min_20"
+    ],
+    "short": [
+      "return_1_pct",
+      "return_5_pct",
+      "return_20_pct"
+    ],
+    "trend": [
+      "return_3_pct",
+      "return_10_pct",
+      "mean_gap_5",
+      "mean_gap_20",
+      "slope_20"
+    ],
+    "volatility": [
+      "rms_5",
+      "rms_20",
+      "rms_22",
+      "ewma_20",
+      "rms_ratio"
+    ]
+  },
+  "flat": "(n_flat+0.5)/(n_non_up+1)",
+  "folds": 3,
+  "folds_plan": "three consecutive outer blocks; first quarter of history warms up three inner folds",
+  "gap": "purge all targets ending on/after next forecast, three expanding outer and inner splits",
+  "grid": {
+    "boost_depth": [
+      2,
+      3
+    ],
+    "learning_rate": 0.05,
+    "logistic": [
+      0.1,
+      1,
+      10
+    ],
+    "rounds": [
+      50,
+      100
+    ]
+  },
+  "horizon": 5,
+  "inputs": {
+    "imoex_daily.csv": "8bebcd6e7c4a00b6623e2a0b0fcc5e63f355aa58841408da142e93de63844f33",
+    "imoex_daily.meta.json": "13abb7819e6048ad9bbce35f69317e7857a5d4bd9c6bcd74b3538a86c480637d",
+    "main_session_calendar.csv": "ac67dfd63b648e07d728e9cc9f6fc3fb823123b1203e26c5042deb5d93c2ecc3",
+    "uv.lock": "a69113dc265023cb03d92b8b0d23073f12040b019e380eb1f16f35ec86704da9"
+  },
+  "min_class": 20,
+  "min_isotonic": 1000,
+  "min_sigmoid": 100,
+  "missing": "complete cases, common dates, no imputation",
+  "orientation": "model minus validation-selected reference",
+  "primary": "up_log_loss",
+  "rare": 20,
+  "regimes": "training rms_20 quartiles and abs(R5) 90th percentile",
+  "reject_bias": "positive lower bound of 95% interval in both periods",
+  "repeats": 2000,
+  "required": 60,
+  "secondary": [
+    "up_brier",
+    "worst_fold",
+    "calibration_error",
+    "logistic"
+  ],
+  "seed": 42,
+  "selection_sets": [
+    "short",
+    "short+each",
+    "all"
+  ],
+  "sigmoid_C": 10000.0,
+  "test": "2025-01-01",
+  "thresholds": [
+    1,
+    2
+  ],
+  "thresholds_gate": "both slices lower log loss and Brier no worse; reject systematic overconfidence",
+  "tie": 0.001,
+  "validation": "2024-01-01",
+  "version": 1,
+  "versions": {
+    "joblib": "1.6.0",
+    "numpy": "2.5.5",
+    "pandas": "3.1.1",
+    "python": "3.12.14",
+    "sklearn": "1.9.1"
+  },
+  "windows": "target_end < first control date"
+}
