@@ -14,13 +14,13 @@ from fastapi.testclient import TestClient
 from httpx import ASGITransport, AsyncClient
 
 import app
-import forecast
-import moex_data
 from app import create_app
-from download_history import save_snapshot
-from features import training_history
-from moex_data import iss_reader
-from train import REPORT_NAMES
+from imoex.market import iss as moex_data
+from imoex.market.download import save_snapshot
+from imoex.market.iss import iss_reader
+from imoex.ml.features import training_history
+from imoex.service import forecast
+from imoex.volatility.train import REPORT_NAMES
 
 TESTS = Path(__file__).resolve().parent
 
@@ -123,7 +123,20 @@ def test_dashboard_from_recorded_iss_http_to_fresh_history_and_dns_fallback(
         LOW=anchor.low,
         CLOSE=anchor.close,
     )
-    pages = ([anchor_row[column] for column in recorded["columns"]], latest_row)
+
+    def historical_price(price):
+        fields = dict(
+            anchor_row,
+            TRADEDATE=str(price.trade_date),
+            TRADE_SESSION_DATE=str(price.trade_date),
+            OPEN=price.open,
+            HIGH=price.high,
+            LOW=price.low,
+            CLOSE=price.close,
+        )
+        return [fields[key] for key in recorded["columns"]]
+
+    pages = [[historical_price(p) for p in rows[-26:-1]], [latest_row]]
     requests = []
     dns_unavailable = False
     elapsed = timedelta()
@@ -151,10 +164,10 @@ def test_dashboard_from_recorded_iss_http_to_fresh_history_and_dns_fallback(
         if dns_unavailable:
             raise URLError(socket.gaierror(socket.EAI_AGAIN, "test DNS failure"))
         response = {
-            "history": {"columns": recorded["columns"], "data": [pages[start]]},
+            "history": {"columns": recorded["columns"], "data": pages[start // 25]},
             "history.cursor": {
                 "columns": ["INDEX", "TOTAL", "PAGESIZE"],
-                "data": [[start, 2, 1]],
+                "data": [[start, 26, 25]],
             },
         }
         return io.BytesIO(json.dumps(response).encode("utf-8"))
@@ -165,7 +178,10 @@ def test_dashboard_from_recorded_iss_http_to_fresh_history_and_dns_fallback(
         response = client.get("/api/dashboard")
         response.raise_for_status()
         fresh = response.json()
-        assert requests == [("2026-11-26", 0), ("2026-11-26", 1)]
+        assert requests == [
+            (str(rows[-26].trade_date), 0),
+            (str(rows[-26].trade_date), 25),
+        ]
         assert forecast.history(database)[-2:] == [anchor, latest]
         assert fresh["data"]["status"] == "iss"
         assert fresh["forecast"]["as_of_date"] == "2026-11-27"
@@ -190,7 +206,7 @@ def test_dashboard_from_recorded_iss_http_to_fresh_history_and_dns_fallback(
         response = client.post("/api/refresh")
         response.raise_for_status()
         cached = response.json()
-        assert requests[2:] == [("2026-11-27", 0), ("2026-11-27", 0)]
+        assert requests[2:] == [(str(rows[-25].trade_date), 0)] * 2
         assert cached["data"]["status"] == "cache"
         assert "последнее проверенное закрытие" in cached["problem"]
         assert cached["forecast"] == fresh["forecast"]

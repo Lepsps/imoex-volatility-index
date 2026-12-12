@@ -2,7 +2,7 @@ import {build} from 'esbuild';
 import {copyFile, readFile} from 'node:fs/promises';
 
 const styles = await Promise.all(
-  ['ui/.generated/briefing.css', 'ui/overview.css'].map(path => readFile(path, 'utf8')),
+  ['ui/.generated/briefing.css', 'ui/overview.css'].map((path) => readFile(path, 'utf8')),
 );
 
 await build({

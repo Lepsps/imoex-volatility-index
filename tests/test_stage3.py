@@ -1,7 +1,7 @@
 import pandas as pd
 import pytest
 
-from evaluation import score_predictions, split_by_time, validation_folds
+from imoex.ml.evaluation import score_predictions, split_by_time, validation_folds
 
 
 @pytest.fixture

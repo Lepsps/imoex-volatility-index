@@ -1,6 +1,6 @@
 import pytest
 
-from forecast import predict_latest
+from imoex.service.forecast import predict_latest
 
 
 def test_empty_history_cannot_publish_a_forecast():

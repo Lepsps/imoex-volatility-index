@@ -22,8 +22,10 @@ from sklearn.linear_model import Ridge
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
-from download_history import read_snapshot
-from evaluation import (
+from imoex import ROOT
+from imoex.market.download import read_snapshot
+from imoex.market.iss import calendar_coverage, parse_main_session_calendar
+from imoex.ml.evaluation import (
     TEST_START,
     VALIDATION_START,
     holdout_slices,
@@ -32,7 +34,7 @@ from evaluation import (
     summarize_part,
     validation_folds,
 )
-from features import (
+from imoex.ml.features import (
     CLOSE_FEATURES,
     DEFAULT_CLOSURES,
     DEFAULT_SNAPSHOT,
@@ -42,9 +44,8 @@ from features import (
     build_supervised,
     normalize_snapshot_history,
 )
-from moex_data import calendar_coverage, parse_main_session_calendar
 
-DEFAULT_ARTIFACTS = Path(__file__).resolve().parent / "artifacts"
+DEFAULT_ARTIFACTS = ROOT / "artifacts"
 REPORT_NAMES = ("metrics.csv", "experiment_predictions.csv", "test_predictions.csv")
 RELEASE_FORMAT = 2
 BASELINES = {"rms_5": "rms_5", "rms_20": "rms_20"}
@@ -213,7 +214,7 @@ def publish(
             raise
 
 
-def train(snapshot: Path, out: Path) -> dict:
+def train(snapshot: Path, out: Path, *, calendar_path: Path = DEFAULT_CLOSURES) -> dict:
     rows, source = read_snapshot(snapshot)
     if source.get("expected_calendar_supplied"):
         calendar_source = "snapshot_expected_sessions"
@@ -225,7 +226,7 @@ def train(snapshot: Path, out: Path) -> dict:
             days.extend(day for day in missing if isinstance(day, str))
         covered_from, covered_till = min(days), max(days)
     else:
-        calendar_bytes = DEFAULT_CLOSURES.read_bytes()
+        calendar_bytes = calendar_path.read_bytes()
         calendar = parse_main_session_calendar(
             StringIO(calendar_bytes.decode("utf-8"), newline="")
         )
@@ -377,10 +378,15 @@ def train(snapshot: Path, out: Path) -> dict:
         full.test.set_index("as_of_date")["rms_5"]
     )
 
-    directory = Path(__file__).resolve().parent
-    source_files = ("train.py", "features.py", "evaluation.py", "moex_data.py")
+    source_files = (
+        "imoex/volatility/train.py",
+        "imoex/ml/features.py",
+        "imoex/ml/evaluation.py",
+        "imoex/market/iss.py",
+        "imoex/market/download.py",
+    )
     source_hashes = {
-        name: hashlib.sha256((directory / name).read_bytes()).hexdigest()
+        name: hashlib.sha256((ROOT / name).read_bytes()).hexdigest()
         for name in source_files
     }
     versions = {
@@ -440,8 +446,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--snapshot", type=Path, default=DEFAULT_SNAPSHOT)
     parser.add_argument("--artifacts", type=Path, default=DEFAULT_ARTIFACTS)
+    parser.add_argument("--calendar", type=Path, default=DEFAULT_CLOSURES)
     args = parser.parse_args()
-    metadata = train(args.snapshot, args.artifacts)
+    metadata = train(args.snapshot, args.artifacts, calendar_path=args.calendar)
     print(json.dumps(metadata, ensure_ascii=False, indent=2))
 
 

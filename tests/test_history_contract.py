@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from moex_data import (
+from imoex.market.iss import (
     DailyPrice,
     HistoryError,
     fetch_history,
@@ -87,3 +87,49 @@ def test_calendar_distinguishes_holiday_from_missing_main_session(tmp_path):
         row.segment
         for row in normalize_history(rows, calendar=calendar, expected_sessions=days)
     ] == [0, 0, 0]
+
+
+def test_official_closure_rejects_price_unless_complete_schedule_supersedes_it():
+    day = date(2026, 12, 5)
+    row = DailyPrice(day, "SNDX", 1, "iss_main", None, None, None, 100)
+    calendar = read_main_session_calendar()
+    with pytest.raises(HistoryError, match="2026-12-05"):
+        normalize_history([row], calendar=calendar)
+    assert normalize_history([row], expected_sessions=[day], calendar=calendar) == [row]
+
+
+def test_calendar_covers_next_year_without_weekend_session_as_close():
+    days = read_main_session_calendar()
+    start, end = date(2026, 11, 30), date(2027, 12, 31)
+    assert all(start + timedelta(days=i) in days for i in range((end - start).days + 1))
+    assert days[date(2027, 2, 22)]
+    assert not days[date(2027, 2, 23)]
+    assert not days[date(2027, 12, 31)]
+
+
+def test_complete_schedule_rejects_extra_close():
+    row = DailyPrice(date(2026, 12, 5), "SNDX", 1, "iss_main", None, None, None, 100)
+    with pytest.raises(HistoryError, match="2026-12-05"):
+        normalize_history(
+            [row], expected_sessions=[date(2026, 12, 4), date(2026, 12, 7)]
+        )
+
+
+def test_working_saturdays_anchor_windows():
+    days = read_main_session_calendar()
+    for iso in (
+        "2018-04-28",
+        "2018-06-09",
+        "2018-12-29",
+        "2024-04-27",
+        "2024-11-02",
+        "2024-12-28",
+        "2027-02-20",
+    ):
+        assert days.get(date.fromisoformat(iso))
+    rows = [
+        DailyPrice(date(2027, 2, d), "SNDX", 1, "iss_main", None, None, None, 100)
+        for d in (19, 20, 22)
+    ]
+    assert normalize_history(rows, calendar=days) == rows
+    assert normalize_history(rows[::2], calendar=days)[-1].segment == 1

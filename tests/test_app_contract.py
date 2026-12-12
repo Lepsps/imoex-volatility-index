@@ -7,9 +7,9 @@ import pytest
 from fastapi.testclient import TestClient
 from httpx import ASGITransport, AsyncClient
 
-import forecast
 from app import create_app
-from moex_data import DailyPrice
+from imoex.market.iss import DailyPrice
+from imoex.service import forecast
 
 
 def test_dashboard_serves_existing_forecast_and_history(tmp_path):
@@ -79,7 +79,8 @@ def test_slow_iss_refresh_serves_parallel_dashboard_and_manual_request(
 ):
     database = tmp_path / "test.sqlite3"
     forecast.initialize(database)
-    anchor = forecast.history(database)[-1]
+    tail = forecast.history(database)[-25:]
+    anchor = tail[-1]
     latest = DailyPrice(
         date(2026, 11, 30), "SNDX", 1, "iss_main", 2365, 2370, 2360, 2365
     )
@@ -90,13 +91,13 @@ def test_slow_iss_refresh_serves_parallel_dashboard_and_manual_request(
         requests.append((start, end))
         started.set()
         assert reply.wait(timeout=10)
-        return [row for row in (anchor, latest) if start <= row.trade_date <= end]
+        return [row for row in (*tail, latest) if start <= row.trade_date <= end]
 
     def update(db):
         return forecast.refresh_history(db, today=latest.trade_date, fetch=fetch)
 
-    def snapshot(db, release):
-        stored = forecast.dashboard_snapshot(db, release)
+    def snapshot(db, release, **options):
+        stored = forecast.dashboard_snapshot(db, release, **options)
         if finish_while_reading_cached_snapshot and stored[0].status == "snapshot":
             reply.set()
             first.result(timeout=5)
@@ -137,7 +138,7 @@ def test_slow_iss_refresh_serves_parallel_dashboard_and_manual_request(
     assert refreshed.status_code == 200
     assert refreshed.json()["refresh_in_progress"] is False
     assert refreshed.json()["data"]["latest_date"] == latest.trade_date.isoformat()
-    assert requests == [(anchor.trade_date, latest.trade_date)]
+    assert requests == [(tail[0].trade_date, latest.trade_date)]
 
 
 def test_published_dashboard_can_read_while_sqlite_has_uncommitted_update(tmp_path):
@@ -214,7 +215,7 @@ def test_automatic_interval_and_timeout_keep_verified_data(tmp_path, monkeypatch
         calls.append(now)
         if timed_out:
             raise TimeoutError("simulated ISS timeout")
-        return [close]
+        return forecast.history(database)[-25:]
 
     def update(db):
         return forecast.refresh_history(db, today=close.trade_date, fetch=fetch)

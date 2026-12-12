@@ -4,10 +4,8 @@ import argparse
 import hashlib
 import json
 import logging
-import re
 import sqlite3
 from collections.abc import Mapping
-from contextlib import contextmanager
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from itertools import pairwise
@@ -15,22 +13,11 @@ from pathlib import Path
 from typing import Literal
 from zoneinfo import ZoneInfo
 
-import joblib
-import numpy as np
 import pandas as pd
-import sklearn
 
-from download_history import read_snapshot
-from features import (
-    DEFAULT_SNAPSHOT,
-    HORIZON,
-    build_features,
-    build_targets,
-    resegment_history,
-    snapshot_breaks,
-    training_history,
-)
-from moex_data import (
+from imoex import ROOT
+from imoex.market.download import read_snapshot
+from imoex.market.iss import (
     DEFAULT_CA_FILE,
     DEFAULT_CALENDAR,
     DailyPrice,
@@ -41,56 +28,30 @@ from moex_data import (
     read_main_session_calendar,
     validate_daily_range,
 )
-from train import (
+from imoex.ml.features import (
+    DEFAULT_SNAPSHOT,
+    HORIZON,
+    build_features,
+    build_targets,
+    resegment_history,
+    snapshot_breaks,
+    training_history,
+)
+from imoex.service.storage import SCHEMA as SCHEMA
+from imoex.service.storage import insert_prices, price_rows, refresh_guard, store
+from imoex.volatility.release import Release, load_release
+from imoex.volatility.release import active_version as active_version
+from imoex.volatility.release import verify_release_reports as verify_release_reports
+from imoex.volatility.train import (
     DEFAULT_ARTIFACTS,
-    RELEASE_FORMAT,
-    REPORT_NAMES,
     predict_nonnegative,
-    release_id,
 )
 
-ROOT = Path(__file__).resolve().parent
 DEFAULT_DATABASE = ROOT / "runtime" / "forecast.sqlite3"
 MOSCOW = ZoneInfo("Europe/Moscow")
 LOG = logging.getLogger(__name__)
 PRICE_FIELDS = ("open", "high", "low", "close")
 PublicationStatus = Literal["pending", "on_time", "late", "unknown"]
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS daily_prices (
-    trade_date TEXT PRIMARY KEY, board TEXT NOT NULL, session INTEGER NOT NULL,
-    source TEXT NOT NULL, open REAL, high REAL, low REAL, close REAL NOT NULL,
-    segment INTEGER NOT NULL
-);
-CREATE TABLE IF NOT EXISTS refresh_state (
-    id INTEGER PRIMARY KEY CHECK(id=1), attempted_at TEXT, updated_at TEXT,
-    status TEXT NOT NULL, latest_date TEXT
-);
-CREATE TABLE IF NOT EXISTS snapshot_state (
-    id INTEGER PRIMARY KEY CHECK(id=1), last_date TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS calendar_state (
-    id INTEGER PRIMARY KEY CHECK(id=1), version TEXT NOT NULL,
-    breaks TEXT NOT NULL, closed TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS forecasts (
-    as_of_date TEXT NOT NULL, model_version TEXT NOT NULL, method TEXT NOT NULL,
-    published_at_utc TEXT NOT NULL, prediction_pct REAL NOT NULL, baseline_pct REAL NOT NULL,
-    historical_percentile REAL, completed INTEGER NOT NULL DEFAULT 0,
-    target_end TEXT, actual_pct REAL, source TEXT NOT NULL, target_start TEXT,
-    PRIMARY KEY(as_of_date, model_version)
-);
-"""
-
-
-@dataclass(frozen=True)
-class Release:
-    directory: Path
-    metadata: dict
-    model: object
-
-    @property
-    def version(self) -> str:
-        return self.metadata["model_version"]
 
 
 @dataclass(frozen=True)
@@ -134,61 +95,6 @@ def publication_status(
     return "unknown"
 
 
-def active_version(artifacts: Path = DEFAULT_ARTIFACTS) -> str:
-    version = json.loads((artifacts / "active_model.json").read_text(encoding="utf-8"))[
-        "model_version"
-    ]
-    if not isinstance(version, str) or re.fullmatch(r"[0-9a-f]{16}", version) is None:
-        raise ValueError("Некорректный идентификатор модели")
-    return version
-
-
-def verify_release_reports(directory: Path, metadata: dict) -> None:
-    if "format_version" not in metadata:
-        return
-    report_hashes = metadata.get("report_sha256")
-    if (
-        metadata["format_version"] != RELEASE_FORMAT
-        or not isinstance(report_hashes, dict)
-        or set(report_hashes) != set(REPORT_NAMES)
-        or any(
-            report_hashes[name]
-            != hashlib.sha256((directory / name).read_bytes()).hexdigest()
-            for name in REPORT_NAMES
-        )
-    ):
-        raise ValueError("Отчёты модели несовместимы или повреждены")
-
-
-def load_release(
-    artifacts: Path = DEFAULT_ARTIFACTS, version: str | None = None
-) -> Release:
-    version = active_version(artifacts) if version is None else version
-    if re.fullmatch(r"[0-9a-f]{16}", version) is None:
-        raise ValueError("Некорректный идентификатор модели")
-    directory = artifacts / version
-    metadata = json.loads((directory / "metadata.json").read_text(encoding="utf-8"))
-    model_path = directory / "model.joblib"
-    if (
-        metadata["model_version"] != version
-        or release_id(metadata) != version
-        or metadata["horizon"] != HORIZON
-        or metadata["unit"] != "percent_per_session"
-        or metadata["versions"]["sklearn"] != sklearn.__version__
-        or metadata["versions"]["numpy"] != np.__version__
-        or metadata["versions"]["pandas"] != pd.__version__
-        or metadata["versions"]["joblib"] != joblib.__version__
-        or metadata["model_sha256"]
-        != hashlib.sha256(model_path.read_bytes()).hexdigest()
-    ):
-        raise ValueError("Артефакт модели несовместим или повреждён")
-    verify_release_reports(directory, metadata)
-    model = joblib.load(model_path)
-    if list(model.feature_names_in_) != metadata["features"]:
-        raise ValueError("Схема признаков модели отличается от метаданных")
-    return Release(directory, metadata, model)
-
-
 def predict_latest(rows: list[DailyPrice], release: Release) -> Forecast:
     if len(rows) < 23:
         raise ValueError("Для оценки нужны 23 последовательных закрытия")
@@ -212,38 +118,6 @@ def predict_latest(rows: list[DailyPrice], release: Release) -> Forecast:
         prediction,
         float(current["rms_5"].iloc[0]),
         percentile,
-    )
-
-
-@contextmanager
-def store(path: Path):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    connection = sqlite3.connect(path, timeout=10)
-    try:
-        connection.row_factory = sqlite3.Row
-        connection.executescript(SCHEMA)
-        yield connection
-    finally:
-        connection.close()
-
-
-def price_rows(connection: sqlite3.Connection) -> list[DailyPrice]:
-    records = connection.execute(
-        "SELECT * FROM daily_prices ORDER BY trade_date"
-    ).fetchall()
-    return [
-        DailyPrice(
-            **(dict(row) | {"trade_date": date.fromisoformat(row["trade_date"])})
-        )
-        for row in records
-    ]
-
-
-def insert_prices(connection: sqlite3.Connection, rows: list[DailyPrice]) -> None:
-    connection.executemany(
-        """INSERT INTO daily_prices VALUES
-          (:trade_date, :board, :session, :source, :open, :high, :low, :close, :segment)""",
-        (asdict(row) | {"trade_date": row.trade_date.isoformat()} for row in rows),
     )
 
 
@@ -319,9 +193,9 @@ def _sync_calendar(
             date.fromisoformat(origin["last_date"]) if origin else rows[-1].trade_date
         )
         breaks, closed = _historical_calendar(rows, snapshot, cutoff)
-    revised = resegment_history(
-        rows, dict(calendar) | dict.fromkeys(closed, False), breaks
-    )
+    schedule = dict(calendar) | dict.fromkeys(closed, False)
+    _respect_snapshot(db, rows, schedule)
+    revised = resegment_history(rows, schedule, breaks)
     db.executemany(
         "UPDATE daily_prices SET segment=? WHERE trade_date=?",
         [
@@ -349,6 +223,18 @@ def _sync_calendar(
     return revised, breaks, version
 
 
+def _respect_snapshot(db, rows, schedule):
+    # A complete source schedule is authoritative only inside its original period.
+    state = db.execute(
+        "SELECT * FROM snapshot_state JOIN snapshot_schedule USING(id) WHERE id=1"
+    ).fetchone()
+    if state and state["complete"]:
+        cutoff = date.fromisoformat(state["last_date"])
+        for row in rows:
+            if row.trade_date <= cutoff:
+                schedule[row.trade_date] = True
+
+
 def initialize(
     database: Path,
     snapshot: Path = DEFAULT_SNAPSHOT,
@@ -360,11 +246,13 @@ def initialize(
         calendar = read_main_session_calendar(calendar_path)
         rows = price_rows(db)
         initial_calendar = None
+        complete = False
         if not rows:
             rows, metadata = training_history(snapshot, calendar=calendar)
             if not rows:
                 raise ValueError("Стартовый снимок закрытий пуст")
             insert_prices(db, rows)
+            complete = bool(metadata.get("expected_calendar_supplied"))
             closed = (
                 _closed_in_saved_segments(rows)
                 if metadata.get("expected_calendar_supplied")
@@ -375,6 +263,22 @@ def initialize(
             "INSERT OR IGNORE INTO snapshot_state VALUES (1, ?)",
             (str(rows[-1].trade_date),),
         )
+        if not db.execute("SELECT id FROM snapshot_schedule").fetchone():
+            if initial_calendar is None:
+                cutoff = db.execute("SELECT last_date FROM snapshot_state").fetchone()[
+                    0
+                ]
+                try:
+                    original, source = read_snapshot(snapshot)
+                except (OSError, ValueError):
+                    original, source = [], {}
+                prefix = [
+                    replace(r, segment=0) for r in rows if str(r.trade_date) <= cutoff
+                ]
+                complete = bool(
+                    source.get("expected_calendar_supplied")
+                ) and prefix == [replace(r, segment=0) for r in original]
+            db.execute("INSERT INTO snapshot_schedule VALUES(1,?)", (int(complete),))
         _sync_calendar(db, rows, calendar, snapshot, initial_calendar, backfill=True)
 
 
@@ -419,6 +323,9 @@ def update_facts(
     columns = {record["name"] for record in db.execute("PRAGMA table_info(forecasts)")}
     if "target_start" not in columns:
         db.execute("ALTER TABLE forecasts ADD COLUMN target_start TEXT")
+    from imoex.direction.service import update_outcomes
+
+    update_outcomes(db, rows, affected)
     pending = {
         record["as_of_date"]
         for record in db.execute(
@@ -528,6 +435,7 @@ def _refresh_once(
     calendar_path: Path,
     *,
     retry: bool = False,
+    reconcile_from: date | None = None,
 ) -> Refresh:
     with store(database) as db, db:
         db.execute("BEGIN")
@@ -545,12 +453,20 @@ def _refresh_once(
         ).fetchone()
     if not before:
         raise ValueError("Сначала загрузите стартовый снимок")
-    start = before[-1].trade_date
+    start = before[max(0, len(before) - 25)].trade_date
+    if reconcile_from is not None:
+        start = min(
+            start,
+            max(
+                (r.trade_date for r in before if r.trade_date <= reconcile_from),
+                default=before[0].trade_date,
+            ),
+        )
     snapshot_end = date.fromisoformat(snapshot["last_date"]) if snapshot else start
     for previous, row in pairwise(before):
         if row.trade_date > snapshot_end and previous.segment != row.segment:
             # Retry from before the earliest unresolved gap in the live tail.
-            start = previous.trade_date
+            start = min(start, previous.trade_date)
             break
     if retry:
         day = max(day, before[-1].trade_date)
@@ -559,16 +475,19 @@ def _refresh_once(
             "Дата обновления предшествует последнему сохранённому закрытию"
         )
     first_covered, last_covered = calendar_coverage(calendar)
-    if start < first_covered or day > last_covered:
+    live_start = before[-1].trade_date
+    if live_start < first_covered or day > last_covered:
         LOG.warning(
             "Период обновления %s — %s выходит за непрерывное покрытие календаря %s — %s. "
             "Для неизвестных дней применяются консервативные правила",
-            start,
+            live_start,
             day,
             first_covered,
             last_covered,
         )
 
+    elif last_covered - day <= timedelta(days=30):
+        LOG.warning("Подтверждённое расписание истекает %s", last_covered)
     observed = {row.trade_date: replace(row, segment=0) for row in before}
     packet = _verified_packet(fetch(start, day, ca_file=ca_file), start, day)
     with store(database) as db, db:
@@ -594,6 +513,13 @@ def _refresh_once(
         anchor = by_date[start]
         new = [row for row in packet if row.trade_date not in by_date]
         existing_tail = [row for row in kept if row.trade_date >= start]
+        remembered = db.execute(
+            "SELECT closed FROM calendar_state WHERE id=1"
+        ).fetchone()
+        calendar.update(
+            {date.fromisoformat(d): False for d in json.loads(remembered[0])}
+        )
+        _respect_snapshot(db, existing_tail, calendar)
         tail = normalize_history(
             (
                 replace(revised.get(row.trade_date, row), segment=0)
@@ -653,16 +579,30 @@ def refresh_history(
     today: date | None = None,
     ca_file: Path = DEFAULT_CA_FILE,
     fetch=fetch_history,
+    reconcile_from: date | None = None,
     calendar_path: Path = DEFAULT_CALENDAR,
 ) -> Refresh:
     day = today if today is not None else moscow_today()
     try:
         try:
-            return _refresh_once(database, day, ca_file, fetch, calendar_path)
+            return _refresh_once(
+                database,
+                day,
+                ca_file,
+                fetch,
+                calendar_path,
+                reconcile_from=reconcile_from,
+            )
         except _ConcurrentRevision as error:
             LOG.info("Повтор запроса ISS после параллельной правки: %s", error)
             return _refresh_once(
-                database, day, ca_file, fetch, calendar_path, retry=True
+                database,
+                day,
+                ca_file,
+                fetch,
+                calendar_path,
+                retry=True,
+                reconcile_from=reconcile_from,
             )
     except (OSError, HistoryError) as error:
         LOG.warning("Выгрузка ISS не обновлена: %s", error)
@@ -732,20 +672,161 @@ def forecast_log(database: Path) -> pd.DataFrame:
 
 
 def dashboard_snapshot(
-    database: Path, release: Release
-) -> tuple[Refresh, Forecast | None, pd.DataFrame, str | None]:
+    database: Path,
+    release: Release,
+    *,
+    include_direction=False,
+    demo_direction=None,
+    include_prices=False,
+):
+    from imoex.direction import service as ds
+
+    bundle = ds.optional_bundle(demo_direction) if include_direction else None
     with store(database) as db, db:
         db.execute("BEGIN")
         prediction = _published_forecast(db, release)
         problem = None
-        if prediction is None:
+        needs_direction = (
+            bundle
+            and not demo_direction
+            and not db.execute(
+                """SELECT 1 FROM direction_forecasts WHERE as_of_date=(SELECT max(trade_date) FROM daily_prices)
+            AND model_version=? AND published_at_utc IS NOT NULL""",
+                (bundle.version,),
+            ).fetchone()
+        )
+        if prediction is None or needs_direction:
             db.rollback()
             db.execute("BEGIN IMMEDIATE")
             try:
                 prediction = _current_forecast(db, release)
             except ValueError as error:
                 problem = str(error)
-        return _refresh_state(db), prediction, _forecast_log(db), problem
+        state = _refresh_state(db)
+        result = state, prediction, _forecast_log(db), problem
+        if include_direction:
+            result = (
+                *result,
+                ds.dashboard(db, state.latest_date, bundle, demo_direction is not None),
+            )
+        if include_prices:
+            return *result, price_rows(db)
+        return result
+
+
+def daily(
+    database,
+    day,
+    *,
+    fetch=fetch_history,
+    ca_file=DEFAULT_CA_FILE,
+    artifacts=DEFAULT_ARTIFACTS,
+    direction_root=None,
+    shadow=False,
+    offline=False,
+    reconcile_from=None,
+):
+    from imoex.direction import service as ds
+
+    calendar = read_main_session_calendar()
+    if (
+        not offline
+        and not calendar.get(day, day.weekday() < 5)
+        and reconcile_from is None
+    ):
+        return {"status": "closed"}
+    with refresh_guard(database) as acquired:
+        if not acquired:
+            return {"status": "busy"}
+        previous = refresh_state(database)
+        recent = (
+            previous.status == "iss"
+            and previous.latest_date == str(day)
+            and previous.updated_at
+            and datetime.now(UTC) - datetime.fromisoformat(previous.updated_at)
+            < timedelta(seconds=15)
+        )
+        state = (
+            previous
+            if offline or (recent and not reconcile_from)
+            else refresh_history(
+                database,
+                today=day,
+                fetch=fetch,
+                ca_file=ca_file,
+                reconcile_from=reconcile_from,
+            )
+        )
+        if not offline and (state.latest_date != str(day) or state.status != "iss"):
+            return {
+                "status": "waiting",
+                "last": state.latest_date,
+                "source": state.status,
+            }
+        bundle = None
+        issue = None
+        try:
+            if (
+                direction_root
+                and (direction_root / "metadata.json").is_file()
+                and shadow
+            ):
+                bundle = ds.load_bundle(direction_root, True)
+            else:
+                bundle = ds.from_pointer(direction_root or ds.DEFAULT, shadow)
+        except Exception as error:
+            issue = type(error).__name__
+            LOG.warning("Направление недоступно: %s", error)
+        with store(database) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            if _refresh_state(db).latest_date != state.latest_date:
+                return {"status": "waiting"}
+            cutoff = db.execute("SELECT last_date FROM snapshot_state").fetchone()[0]
+            missed = [
+                r[0]
+                for r in db.execute(
+                    "SELECT trade_date FROM daily_prices WHERE trade_date>? AND trade_date<? AND trade_date NOT IN (SELECT as_of_date FROM forecasts) ORDER BY trade_date",
+                    (cutoff, state.latest_date),
+                )
+            ]
+            volatility = None
+            try:
+                volatility = asdict(_current_forecast(db, load_release(artifacts)))
+            except ValueError as exc:
+                LOG.warning("Волатильность недоступна: %s", exc)
+            direction = None
+            if bundle:
+                db.execute("SAVEPOINT direction")
+                try:
+                    origin = (
+                        "offline" if offline else "shadow" if shadow else "published"
+                    )
+                    direction = ds.record(db, bundle, origin, state.latest_date)
+                except sqlite3.Error:
+                    raise
+                except Exception as error:
+                    db.execute("ROLLBACK TO direction")
+                    issue = type(error).__name__
+                    LOG.warning("Расчёт направления пропущен: %s", error)
+                db.execute("RELEASE direction")
+        observations = None
+        if bundle:
+            try:
+                with store(database) as db, db:
+                    db.execute("BEGIN")
+                    observations = ds.observation_report(db, bundle, state.latest_date)
+            except Exception:
+                LOG.exception("Отчёт о наблюдениях недоступен")
+        return dict(
+            status="ready" if volatility and (direction or not shadow) else "partial",
+            forecast=volatility,
+            direction=direction,
+            direction_issue=issue,
+            observations=observations,
+            data=asdict(state),
+            missed=missed,
+            calendar_end=str(max(calendar)),
+        )
 
 
 def main() -> None:
@@ -755,9 +836,28 @@ def main() -> None:
     parser.add_argument("--artifacts", type=Path, default=DEFAULT_ARTIFACTS)
     parser.add_argument("--ca-file", type=Path, default=DEFAULT_CA_FILE)
     parser.add_argument("--offline", action="store_true")
+    parser.add_argument("--daily", action="store_true")
+    parser.add_argument("--shadow", action="store_true")
+    parser.add_argument("--direction-artifacts", type=Path)
+    parser.add_argument("--reconcile-from", type=date.fromisoformat)
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     initialize(args.database, args.snapshot)
+    if args.daily or args.shadow or args.direction_artifacts or args.reconcile_from:
+        result = daily(
+            args.database,
+            moscow_today(),
+            artifacts=args.artifacts,
+            ca_file=args.ca_file,
+            direction_root=args.direction_artifacts,
+            shadow=args.shadow,
+            offline=args.offline,
+            reconcile_from=args.reconcile_from,
+        )
+        print(json.dumps(result, default=str, ensure_ascii=False))
+        if result["status"] in {"waiting", "busy", "partial"}:
+            raise SystemExit(2)
+        return
     state = (
         refresh_state(args.database)
         if args.offline

@@ -11,7 +11,8 @@ from collections import Counter
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
-from moex_data import (
+from imoex import ROOT
+from imoex.market.iss import (
     DEFAULT_CA_FILE,
     DEFAULT_CALENDAR,
     SERIES_CHANGE,
@@ -130,7 +131,7 @@ def main() -> None:
     parser.add_argument("--till", dest="end", type=date.fromisoformat)
     parser.add_argument("--ca-file", type=Path, default=DEFAULT_CA_FILE)
     parser.add_argument("--calendar", type=Path, default=DEFAULT_CALENDAR)
-    parser.add_argument("--output", type=Path, default=Path("data/imoex_daily.csv"))
+    parser.add_argument("--output", type=Path, default=ROOT / "data/imoex_daily.csv")
     parser.add_argument(
         "--expected-sessions",
         type=Path,

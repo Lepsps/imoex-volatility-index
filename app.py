@@ -18,8 +18,12 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, FiniteFloat, computed_field
 
-from forecast import (
+from imoex import ROOT
+from imoex.direction.service import DEFAULT as DIRECTION_ARTIFACTS
+from imoex.market.iss import read_main_session_calendar
+from imoex.service.forecast import (
     DEFAULT_DATABASE,
+    MOSCOW,
     Forecast,
     PublicationStatus,
     active_version,
@@ -31,8 +35,9 @@ from forecast import (
     refresh_state,
     verify_release_reports,
 )
+from imoex.service.market import Market, market_snapshot
+from imoex.service.storage import refresh_guard
 
-ROOT = Path(__file__).resolve().parent
 UI = ROOT / "ui" / "dist"
 PLOTLY = Path(plotly.__file__).parent / "package_data" / "plotly.min.js"
 REFRESH_INTERVAL = timedelta(minutes=5)
@@ -50,6 +55,7 @@ class HistoryPoint(BaseModel):
 
 
 class PublishedPoint(HistoryPoint):
+    method: str | None = None
     model_version: str
     published_at_utc: datetime
     completed: int
@@ -78,9 +84,52 @@ class DataStatus(BaseModel):
     updated_at: datetime | None
 
 
-class Dashboard(BaseModel):
+class DirectionThreshold(BaseModel):
+    threshold_pct: FiniteFloat
+    p_up_at_least_threshold: FiniteFloat | None
+    p_down_at_least_threshold: FiniteFloat | None
+
+
+class Direction(BaseModel):
+    reference_up: FiniteFloat | None = None
+    reference_down: FiniteFloat | None = None
+    method: str | None = None
+    as_of_date: date
+    horizon: Literal[5]
+    model_version: str
+    p_up: FiniteFloat
+    p_down: FiniteFloat
+    p_flat: FiniteFloat
+    thresholds: list[DirectionThreshold]
+
+
+class DirectionPoint(Direction):
+    target_start: date | None
+    target_end: date | None
+    actual_return_pct: FiniteFloat | None
+    direction: Literal["up", "down", "flat"] | None
+
+
+class DirectionPublication(DirectionPoint):
+    published_at_utc: datetime
+    evaluation_status: PublicationStatus
+    completed: int
+
+
+class DirectionData(BaseModel):
+    direction: Direction | None = None
+    direction_experimental: bool = False
+    direction_history: list[DirectionPoint] = []
+    direction_published: list[DirectionPublication] = []
+    direction_status: Literal[
+        "ready", "experimental", "insufficient_history", "unavailable"
+    ] = "unavailable"
+
+
+class Dashboard(DirectionData):
     forecast: Forecast | None
     data: DataStatus
+    market: Market
     offline: bool
     problem: str | None
     refresh_in_progress: bool
@@ -128,7 +177,21 @@ def remaining_delay(attempted_at: str | None, interval: timedelta) -> int | None
     return max(0, ceil(wait.total_seconds())) or None
 
 
-def create_app(database: Path | None = None, *, offline: bool | None = None) -> FastAPI:
+def _candidate_path(root: Path) -> Path | None:
+    try:
+        return root / active_version(root, pointer="candidate.json")
+    except (OSError, ValueError, TypeError, KeyError):
+        LOG.warning("Указатель экспериментальной модели недоступен")
+        return None
+
+
+def create_app(
+    database: Path | None = None,
+    *,
+    offline: bool | None = None,
+    demo_direction: Path | None = None,
+    show_experiment: bool = True,
+) -> FastAPI:
     if database is None:
         database = Path(os.getenv("IMOEX_DATABASE", str(DEFAULT_DATABASE)))
     if offline is None:
@@ -159,7 +222,10 @@ def create_app(database: Path | None = None, *, offline: bool | None = None) -> 
             interval = MANUAL_REFRESH_INTERVAL if force else REFRESH_INTERVAL
             if remaining_delay(attempted_at, interval) is None:
                 refresh_active.set()
-                refresh_history(database)
+                with refresh_guard(database) as acquired:
+                    if not acquired:
+                        return None, True
+                    refresh_history(database)
         except ValueError as error:
             LOG.warning("Проверка ISS пропущена: %s", error)
             return (
@@ -175,15 +241,40 @@ def create_app(database: Path | None = None, *, offline: bool | None = None) -> 
         try:
             release, history, metrics, cohort = report(active_version())
             refresh_problem, skipped_active_refresh = update_if_due(force)
-            state, prediction, journal, forecast_problem = dashboard_snapshot(
-                database, release
+            preview = demo_direction
+            if (
+                preview is None
+                and show_experiment
+                and not (DIRECTION_ARTIFACTS / "active_model.json").exists()
+            ):
+                preview = _candidate_path(DIRECTION_ARTIFACTS)
+            state, prediction, journal, forecast_problem, direction_data, prices = (
+                dashboard_snapshot(
+                    database,
+                    release,
+                    include_direction=True,
+                    include_prices=True,
+                    demo_direction=preview,
+                )
             )
             refreshing = skipped_active_refresh or refresh_active.is_set()
             if state.status == "cache" and not refreshing:
                 refresh_problem = "ISS временно недоступен. Используется последнее проверенное закрытие."
             published = records(journal.rename(columns={"actual_pct": "target_pct"}))
+            try:
+                extra = DirectionData.model_validate(direction_data)
+            except ValueError:
+                LOG.exception("Некорректный ответ модели направления")
+                extra = DirectionData()
             return Dashboard(
+                **extra.model_dump(),
                 forecast=prediction,
+                market=market_snapshot(
+                    prices,
+                    utc_now().astimezone(MOSCOW).date(),
+                    read_main_session_calendar(),
+                    history[0].as_of_date,
+                ),
                 data=DataStatus.model_validate(state, from_attributes=True),
                 offline=offline,
                 problem=forecast_problem or refresh_problem,
@@ -277,3 +368,24 @@ def create_app(database: Path | None = None, *, offline: bool | None = None) -> 
 
 
 app = create_app()
+
+
+def _demo(offline: bool) -> FastAPI:
+    work = ROOT / "runtime" / "direction-work"
+    source = work if (work / "candidate.json").is_file() else DIRECTION_ARTIFACTS
+    return create_app(
+        work / ("demo.sqlite3" if offline else "live-demo.sqlite3"),
+        offline=offline,
+        demo_direction=_candidate_path(source),
+        show_experiment=False,
+    )
+
+
+def create_demo() -> FastAPI:
+    """Local demonstration on the fixed snapshot."""
+    return _demo(offline=True)
+
+
+def create_live_demo() -> FastAPI:
+    """Local demonstration on ISS closes, separate from the public forecast log."""
+    return _demo(offline=False)

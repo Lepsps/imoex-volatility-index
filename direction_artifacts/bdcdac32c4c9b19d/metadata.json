@@ -1,0 +1,97 @@
+{
+  "baselines": {
+    "down": "expanding",
+    "down_1": "last252",
+    "down_2": "last252",
+    "up": "expanding",
+    "up_1": "expanding",
+    "up_2": "expanding"
+  },
+  "calibration": "raw",
+  "classes": [
+    0,
+    1
+  ],
+  "features": [
+    "return_1_pct",
+    "return_5_pct",
+    "return_20_pct",
+    "rms_5",
+    "rms_20",
+    "rms_22",
+    "ewma_20",
+    "rms_ratio"
+  ],
+  "flat_count": 0,
+  "group": "volatility",
+  "horizon": 5,
+  "large": 3.8981965464155923,
+  "model_version": "bdcdac32c4c9b19d",
+  "parameters": {
+    "max_depth": 2,
+    "max_iter": 50
+  },
+  "q_flat": 0.0004752851711026616,
+  "regimes": [
+    0.7340725034259598,
+    1.1230429383319154
+  ],
+  "scheme": "binary",
+  "sha256": {
+    "calibration.csv": "c72a0209b05879e02c93f995f4859b7b6cbbe8c66479a861ccaf64d08230efb9",
+    "coverage.csv": "49e7c50ea6d7492071e5c34f2efb2af19c48adb6283e25fc9d3d66399dcffebc",
+    "eligible_dates.csv": "166010877d6b17daed27390096e4999f1f53ff4f598f20ed3577148b97f1d73f",
+    "feature_audit.csv": "f0ef5cdf6f465d1ef3f17720cd3a099e25185951d28e5fe587d7783b66751fb2",
+    "model.joblib": "72d672cd0f541808f35da2ec35b1b03f90115ed2ed80b653a6c877ece8851ca5",
+    "protocol.json": "9203f25adc74310a40383da1878fd8b4026fd2a0bc3fd3b6fbbcbdf9982bfacc",
+    "skipped.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+    "splits.json": "f975517a5a2d14c918694d25c318930aa05879a20eeb5a20f1e54677e9eb215a",
+    "validation_metrics.csv": "5e8cbccfdc4c810c00290c257eec998cdbd33ed388f1f2e978ec1b342372f6c1",
+    "validation_predictions.csv": "0f4dc83de31c2e1215c50863e7c4609d28cfd72b832b1b6cfa1e698602528694"
+  },
+  "thresholds": [
+    1,
+    2
+  ],
+  "train_rows": 2373,
+  "validation_events": {
+    "down": {
+      "delta_brier": -0.0007564215399862295,
+      "delta_log_loss": -0.001287943639897704,
+      "eligible": true
+    },
+    "down_1": {
+      "delta_brier": 0.0041253778728291,
+      "delta_log_loss": 0.009905153209349593,
+      "eligible": false
+    },
+    "down_2": {
+      "delta_brier": 0.007223099829985757,
+      "delta_log_loss": 0.024173271014329978,
+      "eligible": false
+    },
+    "up": {
+      "delta_brier": -0.0008056822729892166,
+      "delta_log_loss": -0.0013887720923928537,
+      "eligible": true
+    },
+    "up_1": {
+      "delta_brier": -0.00023557578981328597,
+      "delta_log_loss": -0.0006452867582293909,
+      "eligible": true
+    },
+    "up_2": {
+      "delta_brier": 0.0008826551507973845,
+      "delta_log_loss": 0.0022789038575375953,
+      "eligible": false
+    }
+  },
+  "versions": {
+    "joblib": "1.6.0",
+    "numpy": "2.5.5",
+    "pandas": "3.1.1",
+    "python": "3.12.14",
+    "sklearn": "1.9.1"
+  },
+  "winner": "volatility/binary/{\"max_depth\": 2, \"max_iter\": 50}/raw"
+}

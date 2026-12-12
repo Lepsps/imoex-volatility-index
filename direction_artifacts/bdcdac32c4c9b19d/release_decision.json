@@ -1,0 +1,58 @@
+{
+  "counts": {},
+  "dates": [],
+  "events": {
+    "down": {
+      "reasons": [
+        "Нет 60 своевременных завершённых дат"
+      ],
+      "stable": false,
+      "status": "insufficient_data"
+    },
+    "down_1": {
+      "reasons": [
+        "Не прошла предварительная проверка",
+        "Нет 60 своевременных завершённых дат"
+      ],
+      "stable": false,
+      "status": "insufficient_data"
+    },
+    "down_2": {
+      "reasons": [
+        "Не прошла предварительная проверка",
+        "Нет 60 своевременных завершённых дат"
+      ],
+      "stable": false,
+      "status": "insufficient_data"
+    },
+    "up": {
+      "reasons": [
+        "Нет 60 своевременных завершённых дат"
+      ],
+      "stable": false,
+      "status": "insufficient_data"
+    },
+    "up_1": {
+      "reasons": [
+        "Нет 60 своевременных завершённых дат"
+      ],
+      "stable": false,
+      "status": "insufficient_data"
+    },
+    "up_2": {
+      "reasons": [
+        "Не прошла предварительная проверка",
+        "Нет 60 своевременных завершённых дат"
+      ],
+      "stable": false,
+      "status": "insufficient_data"
+    }
+  },
+  "freeze_sha256": "4abb63d21fdc172554fa38df406c721a1cbe6e3890dc35dc89b00127fb837854",
+  "fresh_rows": 0,
+  "historical_rows": 479,
+  "model_version": "bdcdac32c4c9b19d",
+  "sha256": {},
+  "skipped": 0,
+  "status": "insufficient_data"
+}

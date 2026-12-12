@@ -9,9 +9,9 @@ import pytest
 from pandas.testing import assert_frame_equal
 from sklearn.dummy import DummyRegressor
 
-import train as training
-from download_history import save_snapshot
-from features import (
+from imoex.market.download import save_snapshot
+from imoex.market.iss import DailyPrice
+from imoex.ml.features import (
     CLOSE_FEATURES,
     DEFAULT_SNAPSHOT,
     HAR_FEATURES,
@@ -19,8 +19,8 @@ from features import (
     build_features,
     training_history,
 )
-from forecast import load_release
-from moex_data import DailyPrice
+from imoex.service.forecast import load_release
+from imoex.volatility import train as training
 
 
 @pytest.fixture(scope="module")

@@ -1,20 +1,26 @@
 """Causal features and realised volatility on daily close-to-close returns."""
 
 import argparse
+import hashlib
+import json
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from datetime import date
+from decimal import Decimal
+from io import StringIO
 from itertools import pairwise
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-from download_history import read_snapshot
-from moex_data import (
+from imoex import ROOT
+from imoex.market.download import read_snapshot
+from imoex.market.iss import (
     DEFAULT_CALENDAR,
     DailyPrice,
     normalize_history,
+    parse_main_session_calendar,
     read_main_session_calendar,
 )
 
@@ -22,7 +28,7 @@ HORIZON = 5
 CLOSE_FEATURES = ["abs_return_1", "rms_5", "rms_20", "rms_22"]
 OHLC_FEATURES = [*CLOSE_FEATURES, "range_pct", "gap_pct"]
 HAR_FEATURES = ["abs_return_1", "rms_5", "rms_22"]
-DEFAULT_SNAPSHOT = Path(__file__).resolve().parent / "data" / "imoex_daily.csv"
+DEFAULT_SNAPSHOT = ROOT / "data" / "imoex_daily.csv"
 DEFAULT_CLOSURES = DEFAULT_CALENDAR
 
 
@@ -124,6 +130,43 @@ def ewma_20(rows: Sequence[DailyPrice]) -> pd.Series:
     )
 
 
+def _window(frame: pd.DataFrame) -> pd.DataFrame:
+    dates = frame.groupby("segment", sort=False)["as_of_date"]
+    return pd.DataFrame(
+        {
+            "as_of_date": frame.as_of_date,
+            "target_start": dates.shift(-1),
+            "target_end": dates.shift(-HORIZON),
+        }
+    )
+
+
+def build_direction_targets(
+    rows: Sequence[DailyPrice], thresholds=(1, 2)
+) -> pd.DataFrame:
+    frame, _ = _observations(rows)
+    out = _window(frame)
+    ends = frame.groupby("segment", sort=False).close.shift(-HORIZON)
+    valid = ends.notna()
+    # Compare in original price units, before conversion to a floating percentage.
+    start = frame.close[valid].map(lambda v: Decimal(str(v)))
+    delta = (ends[valid].map(lambda v: Decimal(str(v))) - start) * 100
+    out["target_return_pct"] = (delta / start).astype(float)
+    out["direction"] = delta.map(
+        lambda d: "up" if d > 0 else "down" if d < 0 else "flat"
+    )
+    for x in thresholds:
+        level = Decimal(str(x))
+        if not level.is_finite() or level <= 0:
+            raise ValueError("Порог должен быть положительным")
+        key = format(level.normalize(), "f")
+        if "up_" + key in out:
+            raise ValueError("Повтор порога")
+        out[f"up_{key}"] = (delta >= start * level).astype("boolean")
+        out[f"down_{key}"] = (delta <= -start * level).astype("boolean")
+    return out
+
+
 def build_targets(rows: Sequence[DailyPrice]) -> pd.DataFrame:
     frame, previous = _observations(rows)
     returns = 100 * (frame["close"] / previous - 1)
@@ -131,9 +174,7 @@ def build_targets(rows: Sequence[DailyPrice]) -> pd.DataFrame:
     return pd.DataFrame(
         {
             "as_of_date": frame["as_of_date"],
-            "target_end": frame.groupby("segment", sort=False)["as_of_date"].shift(
-                -HORIZON
-            ),
+            "target_end": _window(frame)["target_end"],
             "target_pct": history_rms.groupby(frame["segment"], sort=False).shift(
                 -HORIZON
             ),
@@ -150,21 +191,89 @@ def build_supervised(rows: Sequence[DailyPrice]) -> pd.DataFrame:
     )
 
 
+DIRECTION_GROUPS = {
+    "short": ["return_1_pct", "return_5_pct", "return_20_pct"],
+    "trend": ["return_3_pct", "return_10_pct", "mean_gap_5", "mean_gap_20", "slope_20"],
+    "momentum": ["rsi_14", "roc_12", "run"],
+    "volatility": ["rms_5", "rms_20", "rms_22", "ewma_20", "rms_ratio"],
+    "ohlc": ["range_pct", "gap_pct", "body_pct", "close_position"],
+    "regime": ["drawdown_20", "above_min_20"],
+}
+
+
+def build_direction_features(rows: Sequence[DailyPrice]) -> pd.DataFrame:
+    frame, previous = _observations(rows)
+    out = build_features(rows).drop(columns="abs_return_1")
+    close, segment = frame.close, frame.segment
+    by = close.groupby(segment, sort=False)
+    for lag in (1, 3, 5, 10, 12, 20):
+        name = "roc_12" if lag == 12 else f"return_{lag}_pct"
+        out[name] = 100 * (close / by.shift(lag) - 1)
+    for length in (5, 20):
+        avg = by.transform(lambda s: s.rolling(length).mean())
+        out[f"mean_gap_{length}"] = 100 * (close / avg - 1)
+    x = np.arange(20) - 9.5
+    out["slope_20"] = (
+        by.transform(lambda s: s.rolling(20).apply(lambda v: x @ v, raw=True))
+        * 100
+        / ((x @ x) * close)
+    )
+    move = close - previous
+    gains = move.clip(lower=0).groupby(segment).transform(lambda s: s.rolling(14).sum())
+    width = move.abs().groupby(segment).transform(lambda s: s.rolling(14).sum())
+    out["rsi_14"] = (100 * gains / width.mask(width == 0)).mask(width == 0, 50)
+    sign = np.sign(move)
+    out["run"] = sign * (sign.groupby(sign.ne(sign.shift()).cumsum()).cumcount() + 1)
+    out["ewma_20"] = ewma_20(rows).to_numpy()
+    out["rms_ratio"] = (out.rms_5 / out.rms_20.mask(out.rms_20 == 0)).mask(
+        out.rms_20 == 0, 1
+    )
+    out["body_pct"] = 100 * (close - frame.open) / previous
+    span = frame.high - frame.low
+    out["close_position"] = ((close - frame.low) / span.mask(span == 0)).mask(
+        span == 0, 0.5
+    )
+    out["drawdown_20"] = 100 * (close / by.transform(lambda s: s.rolling(20).max()) - 1)
+    out["above_min_20"] = 100 * (
+        close / by.transform(lambda s: s.rolling(20).min()) - 1
+    )
+    return out
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--snapshot", type=Path, default=DEFAULT_SNAPSHOT)
+    parser.add_argument("--calendar", type=Path, default=DEFAULT_CALENDAR)
     parser.add_argument(
         "--output",
         type=Path,
         default=DEFAULT_SNAPSHOT.with_name("imoex_supervised.csv"),
     )
     args = parser.parse_args()
-    rows, _ = training_history(args.snapshot)
+    original, source = read_snapshot(args.snapshot)
+    calendar = digest = None
+    if not source.get("expected_calendar_supplied"):
+        data = args.calendar.read_bytes()
+        digest = hashlib.sha256(data).hexdigest()
+        calendar = parse_main_session_calendar(StringIO(data.decode("utf8")))
+    rows = normalize_snapshot_history(original, source, calendar=calendar)
     table = build_supervised(rows)
     if table.empty:
         parser.exit(1, "В снимке недостаточно непрерывных закрытий для обучения.\n")
     args.output.parent.mkdir(parents=True, exist_ok=True)
     table.to_csv(args.output, index=False)
+    hashes = {
+        "source_sha256": source["sha256"],
+        "calendar_sha256": digest,
+        "schema_sha256": hashlib.sha256(
+            json.dumps(list(table.columns)).encode()
+        ).hexdigest(),
+        "csv_sha256": hashlib.sha256(args.output.read_bytes()).hexdigest(),
+        "rows": len(table),
+    }
+    args.output.with_suffix(".meta.json").write_text(
+        json.dumps(hashes, indent=2) + "\n"
+    )
     print(f"Сохранено {len(table)} примеров в {args.output}")
 
 
