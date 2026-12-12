@@ -1,17 +1,11 @@
 // Adapted from the Astryx Dashboard template (Meta Platforms, Inc. and affiliates, MIT).
-import {useEffect, useState} from 'react';
+import {useEffect, useState, useCallback, useRef} from 'react';
 import {Button} from '@astryxdesign/core/Button';
-import {Layout, LayoutContent} from '@astryxdesign/core/Layout';
-import {StatusDot} from '@astryxdesign/core/StatusDot';
+import {Overview} from './overview';
+import type {MarketSnapshot} from './market';
+
 import {Tab, TabList} from '@astryxdesign/core/TabList';
-import {
-  DirectionPanel,
-  Thresholds,
-  ProbabilityMetrics,
-  oddsLabels,
-  type Direction,
-  type Outcome,
-} from './direction';
+import {Thresholds, ProbabilityMetrics, oddsLabels, type Direction, type Outcome} from './direction';
 import {HistoryChart} from './history-chart';
 import {day, number, percent, timestamp} from './format';
 
@@ -45,8 +39,10 @@ const evaluationLabels: Record<PublishedPoint['evaluation_status'], string> = {
 };
 
 type Metric = {method: string; rows: number; mae_pp: number; bias_pp: number};
-type DashboardData = {
+export type DashboardData = {
+  market: MarketSnapshot;
   direction?: Direction | null;
+  direction_experimental: boolean;
   direction_status?: 'experimental' | 'unavailable' | 'insufficient_history' | 'ready';
   direction_history?: Outcome[];
   direction_published?: Outcome[];
@@ -82,88 +78,6 @@ const methods: Record<string, string> = {
   rms_5: 'Ориентир за 5 сессий',
   rms_20: 'Ориентир за 20 сессий',
 };
-
-const sources = {
-  iss: {label: 'Данные проверены по ISS', variant: 'success'},
-  cache: {label: 'Сохранённые данные', variant: 'warning'},
-  snapshot: {label: 'Снимок истории', variant: 'neutral'},
-} as const;
-
-function Overview({payload, waiting}: {payload: DashboardData; waiting: boolean}) {
-  const {forecast, data, offline, problem} = payload;
-  const percentile = forecast?.historical_percentile;
-  const close = forecast?.as_of_date ?? data.latest_date;
-  const source = sources[data.status];
-  return (
-    <aside className="forecast-panel" aria-labelledby="forecast-title">
-      <header className="forecast-lead">
-        <h2 id="forecast-title">{payload.direction ? 'Волатильность' : 'Текущий прогноз'}</h2>
-        <p className="forecast-number">
-          {forecast ? (
-            <>
-              {number(forecast.prediction_pct)}
-              <small>%</small>
-            </>
-          ) : (
-            '—'
-          )}
-        </p>
-        <p className="forecast-unit">Ожидаемый масштаб колебаний за сессию</p>
-        {close && (
-          <p className="forecast-date">
-            По закрытию <time dateTime={close}>{day(close)}</time>
-          </p>
-        )}
-      </header>
-      <section className="forecast-context" aria-label="Исторические ориентиры">
-        <article className="context-row">
-          <h3>Пять предыдущих сессий</h3>
-          <strong>{percent(forecast?.baseline_pct)}</strong>
-          <p>Волатильность за прошедший период</p>
-        </article>
-        <article className="context-row">
-          <h3>Положение в истории</h3>
-          <strong>{percent(percentile, 0)}</strong>
-          <p>Доля прошлых периодов с меньшей волатильностью</p>
-          {percentile != null && (
-            <meter
-              min={0}
-              max={100}
-              value={percentile}
-              aria-label="Доля прошлых периодов с меньшей волатильностью"
-            />
-          )}
-        </article>
-      </section>
-      <footer className="source-note" role="status">
-        <p className="source-state">
-          <StatusDot label={source.label} variant={source.variant} />
-          {source.label}
-        </p>
-        {data.updated_at && (
-          <p>
-            Последняя успешная проверка{' '}
-            <time dateTime={data.updated_at}>{timestamp(data.updated_at)} МСК</time>
-          </p>
-        )}
-        {offline && <p>Автономный режим</p>}
-        {payload.refresh_in_progress ? (
-          <p>На момент запроса уже шла проверка ISS. Показаны сохранённые данные.</p>
-        ) : (
-          waiting && <p>Повторная проверка доступна через несколько секунд.</p>
-        )}
-        {!offline && data.status === 'iss' && !payload.refresh_in_progress && !waiting && (
-          <p>При открытии отчёта сохранённые данные проверяются по ISS с интервалом пять минут.</p>
-        )}
-        {payload.direction_status === 'unavailable' && <p>Прогноз направления пока недоступен.</p>}
-        {payload.direction_status === 'insufficient_history' && (
-          <p>Для оценки направления пока мало закрытий.</p>
-        )}
-        {problem && <p className="source-problem">{problem}</p>}
-      </footer>
-    </aside>
-  );
-}
 
 type FilterState = {version?: string; date?: string; period?: number; event?: 'p_up' | 'p_down'};
 function ReportDates({
@@ -541,7 +455,7 @@ function Report({payload}: {payload: DashboardData}) {
   return (
     <section className="history" aria-labelledby="history-title">
       <article className="history-panel">
-        <h2 id="history-title">История прогнозов</h2>
+        <h2 id="history-title">Публикации и проверка модели</h2>
         <TabList
           role="tablist"
           aria-label="История прогнозов и пояснения"
@@ -625,7 +539,10 @@ function Report({payload}: {payload: DashboardData}) {
                   {publications
                     ? 'Оценки, сохранённые при публикации.'
                     : 'Историческая проверка на отложенных датах.'}{' '}
-                  Выберите дату или точку графика.
+                  {odds && !publications && payload.direction_experimental
+                    ? 'Эксперимент. Эти оценки направления не входят в официальные публикации.'
+                    : null}
+                  {rows.length > 0 && ' Выберите дату или точку графика.'}
                 </p>
                 <details className="forecast-explainer">
                   <summary>Как читать график</summary>
@@ -664,7 +581,9 @@ async function requestDashboard(refresh: boolean, signal?: AbortSignal): Promise
     signal,
   });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  return response.json();
+  const data: DashboardData = await response.json();
+  data.direction_experimental ??= data.direction_status === 'experimental';
+  return data;
 }
 
 export default function Dashboard() {
@@ -673,110 +592,78 @@ export default function Dashboard() {
   const [error, setError] = useState(false);
   const [waiting, setWaiting] = useState(false);
 
-  async function load(refresh: boolean, signal?: AbortSignal) {
-    setLoading(true);
-    setError(false);
-    try {
-      const next = await requestDashboard(refresh, signal);
-      setPayload(next);
-      setWaiting(Boolean(next.refresh_retry_after_seconds));
-    } catch {
-      if (!signal?.aborted) setError(true);
-    } finally {
-      if (!signal?.aborted) setLoading(false);
-    }
-  }
-
-  useEffect(() => {
+  const pending = useRef<AbortController | null>(null);
+  const load = useCallback(async (refresh: boolean) => {
+    if (pending.current) return;
     const controller = new AbortController();
-    void load(false, controller.signal);
-    return () => controller.abort();
+    pending.current = controller;
+    setLoading(true);
+    try {
+      const next = await requestDashboard(refresh, controller.signal);
+      if (!next.market?.quotes.length || next.market.quotes.at(-1)?.date !== next.data.latest_date)
+        throw new Error('Missing current close');
+      if (!controller.signal.aborted) {
+        setPayload(next);
+        setError(false);
+        setWaiting(Boolean(next.refresh_retry_after_seconds));
+      }
+    } catch {
+      if (!controller.signal.aborted) setError(true);
+    } finally {
+      if (pending.current === controller) {
+        pending.current = null;
+        setLoading(false);
+      }
+    }
   }, []);
+  useEffect(() => {
+    void load(false);
+    return () => {
+      pending.current?.abort();
+      pending.current = null;
+    };
+  }, [load]);
+  useEffect(() => {
+    if (!payload || payload.offline) return;
+    const poll = () => {
+      if (!document.hidden) void load(false);
+    };
+    const interval = window.setInterval(poll, payload.refresh_in_progress ? 5000 : 300000);
+    document.addEventListener('visibilitychange', poll);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', poll);
+    };
+  }, [payload, load]);
   useEffect(() => {
     const seconds = payload?.refresh_retry_after_seconds;
     if (!seconds) return;
     const timer = window.setTimeout(() => setWaiting(false), seconds * 1000);
     return () => window.clearTimeout(timer);
   }, [payload]);
-
+  if (!payload)
+    return (
+      <section className="loading-screen">
+        <h1>IMOEX</h1>
+        {error ? (
+          <>
+            <p role="alert">Не удалось загрузить котировки и прогноз.</p>
+            <Button label="Повторить загрузку" isLoading={loading} onClick={() => void load(false)} />
+          </>
+        ) : (
+          <p role="status">Загружаем данные Мосбиржи…</p>
+        )}
+      </section>
+    );
   return (
-    <Layout
-      height="auto"
-      content={
-        <LayoutContent padding={0} isScrollable={false}>
-          <section className="dashboard-shell" aria-labelledby="dashboard-title">
-            <header className="dashboard-masthead">
-              <section className="report-content">
-                <section className="dashboard-header" aria-label="Индекс и обновление данных">
-                  <p className="market-name">
-                    <strong>IMOEX</strong>
-                    <small>Индекс МосБиржи</small>
-                  </p>
-                  <Button
-                    label={error && !payload ? 'Повторить загрузку' : 'Обновить данные'}
-                    variant="ghost"
-                    size="lg"
-                    isLoading={loading}
-                    isDisabled={payload?.offline || waiting}
-                    onClick={() => void load(Boolean(payload))}
-                  />
-                </section>
-                <hgroup className="dashboard-title">
-                  <h1 id="dashboard-title">
-                    {payload?.direction ? 'Прогноз движения индекса МосБиржи' : 'Прогноз волатильности'}
-                  </h1>
-                  <p>
-                    {payload?.direction
-                      ? 'Данные на ' + day(payload.direction.as_of_date) + ' · Пять следующих торговых сессий'
-                      : 'Оценка дневных колебаний на ближайшие пять торговых сессий'}
-                  </p>
-                </hgroup>
-              </section>
-            </header>
-            <section className="report-content report-workspace">
-              {error && (
-                <p className="state-message" role="alert">
-                  Не удалось получить данные.{' '}
-                  {payload &&
-                    'Показан прежний отчёт' +
-                      (payload.data.updated_at ? ' от ' + timestamp(payload.data.updated_at) + ' МСК' : '') +
-                      '. '}
-                  Попробуйте повторить запрос.
-                </p>
-              )}
-              {payload ? (
-                <>
-                  <section
-                    className={payload.direction ? 'report-grid joint-report' : 'report-grid'}
-                    aria-label="Прогноз и его история"
-                  >
-                    <Overview payload={payload} waiting={waiting} />
-                    {payload.direction && (
-                      <DirectionPanel
-                        point={payload.direction}
-                        experimental={payload.direction_status === 'experimental'}
-                      />
-                    )}
-                    <Report payload={payload} />
-                  </section>
-                  <footer className="dashboard-footer">
-                    <a href="https://www.moex.com/ru/indices">Данные Московской биржи</a>
-                    <p>
-                      {methods[payload.method] ?? payload.method} · Версия {payload.model_version}
-                    </p>
-                  </footer>
-                </>
-              ) : (
-                loading && (
-                  <p className="state-message" role="status">
-                    Загружаем прогноз и историю…
-                  </p>
-                )
-              )}
-            </section>
-          </section>
-        </LayoutContent>
-      }
-    />
+    <Overview
+      payload={payload}
+      loading={loading}
+      waiting={waiting}
+      error={error}
+      refresh={() => void load(true)}
+    >
+      <Report payload={payload} />
+    </Overview>
   );
 }

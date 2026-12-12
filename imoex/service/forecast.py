@@ -672,7 +672,12 @@ def forecast_log(database: Path) -> pd.DataFrame:
 
 
 def dashboard_snapshot(
-    database: Path, release: Release, *, include_direction=False, demo_direction=None
+    database: Path,
+    release: Release,
+    *,
+    include_direction=False,
+    demo_direction=None,
+    include_prices=False,
 ):
     from imoex.direction import service as ds
 
@@ -700,10 +705,12 @@ def dashboard_snapshot(
         state = _refresh_state(db)
         result = state, prediction, _forecast_log(db), problem
         if include_direction:
-            return (
+            result = (
                 *result,
                 ds.dashboard(db, state.latest_date, bundle, demo_direction is not None),
             )
+        if include_prices:
+            return *result, price_rows(db)
         return result
 
 

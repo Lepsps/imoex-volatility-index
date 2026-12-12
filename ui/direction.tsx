@@ -1,5 +1,5 @@
 import React from 'react';
-import {day, number, percent} from './format';
+import {number, percent} from './format';
 
 export type Direction = {
   as_of_date: string;
@@ -63,38 +63,6 @@ export function Thresholds({point}: {point: Direction}) {
         </React.Fragment>
       ))}
     </>
-  );
-}
-
-export function DirectionPanel({point, experimental}: {point: Direction; experimental: boolean}) {
-  const labels = oddsLabels(point);
-  return (
-    <section className="direction-panel" aria-labelledby="direction-title">
-      <h2 id="direction-title">Направление к пятому закрытию</h2>
-      {experimental && <p className="experiment">Экспериментальный прогноз</p>}
-      <dl className="odds">
-        <dt>Вероятность роста</dt>
-        <dd>{labels[0]}</dd>
-        <dt>Снижения</dt>
-        <dd>{labels[1]}</dd>
-      </dl>
-      <section className="probability-track" aria-hidden="true">
-        <i style={{flex: point.p_up}} />
-        <i style={{flex: point.p_flat}} />
-        <i style={{flex: point.p_down}} />
-      </section>
-      <p className="muted">Равное закрытие · {labels[2]}</p>
-      <Thresholds point={point} />
-      <p>
-        Сравниваем индекс на пятом закрытии с уровнем {day(point.as_of_date)}. Касание порога раньше этой даты
-        не учитывается.
-      </p>
-      <p className="muted">
-        Равенство оценивается по доле совпадений в прошлых окнах со сглаживанием. Для редких исходов мало
-        наблюдений.
-      </p>
-      <p className="muted">Версия {point.model_version}</p>
-    </section>
   );
 }
 

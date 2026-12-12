@@ -37,6 +37,22 @@ try {
     });
     await page.goto('http://dashboard.test/');
     await page.locator('.direction-panel').waitFor();
+    await page.locator('.freshness').filter({hasText: '11 декабря 2026'}).waitFor();
+    assert.match(await page.locator('.date-choice').innerText(), /4 декабря 2026/);
+    assert.match(await page.locator('.horizon').innerText(), /7.*11 дек/);
+    await page.getByRole('button', {name: 'Терминал', exact: true}).click();
+    await page.locator('.terminal-grid .plot-area').waitFor();
+    await page.getByTitle('Предыдущая сессия').click();
+    await page.locator('.date-choice').filter({hasText: '27 ноября 2026'}).waitFor();
+    await page.getByRole('button', {name: 'Обзор', exact: true}).click();
+    await page.locator('.return-latest').click();
+    await page.locator('.date-choice').filter({hasText: '4 декабря 2026'}).waitFor();
+    await page.getByRole('button', {name: 'Качество модели', exact: true}).click();
+    await page.locator('.review-grid').waitFor();
+    await page.getByRole('button', {name: 'Обзор', exact: true}).click();
+    await page.locator('.date-choice').click();
+    await page.locator('dialog.calendar[open]').waitFor();
+    await page.keyboard.press('Escape');
     const tab = (label) => page.getByRole('tab', {name: label}).click();
     await page.keyboard.press('Tab');
     assert.ok(await page.evaluate(() => document.activeElement !== document.body));
@@ -67,11 +83,11 @@ try {
     await page.locator('.report-details').getByText('3,33%').waitFor();
     await page.getByRole('button', {name: '1 мес.', exact: true}).click();
     assert.ok((await page.locator('optgroup option').count()) < 30);
-    await page.getByRole('button', {name: 'Направление', exact: true}).click();
+    await page.locator('#test-panel').getByRole('button', {name: 'Направление', exact: true}).click();
     await page.locator('.report-details').getByText('-0,75%').waitFor();
     await tab('Публикации');
     await page.getByText('Опубликованных прогнозов пока нет.').waitFor();
-    await page.getByRole('button', {name: 'Волатильность', exact: true}).click();
+    await page.locator('#published-panel').getByRole('button', {name: 'Волатильность', exact: true}).click();
     await page.locator('.version-choice').selectOption('9'.repeat(16));
     await page.getByText(/здесь нет прогноза/).waitFor();
     await page.getByRole('button', {name: /Перейти к/}).click();
@@ -97,7 +113,13 @@ try {
     data.data.status = 'cache';
     await refresh.click();
     await page.locator('.source-state').filter({hasText: 'Сохранённые данные'}).waitFor();
-    data = {...data, direction: null, direction_history: [], direction_status: 'unavailable'};
+    data = {
+      ...data,
+      direction: null,
+      direction_experimental: false,
+      direction_history: [],
+      direction_status: 'unavailable',
+    };
     broken = true;
     await page.reload();
     await tab('Тест модели');

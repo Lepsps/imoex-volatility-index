@@ -62,3 +62,4 @@ certs/
 !direction_artifacts/*/eligible_dates.csv
 !direction_artifacts/*/feature_audit.csv
 !direction_artifacts/*/calibration.csv
+ui/prototype/

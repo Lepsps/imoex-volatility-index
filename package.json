@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "prototype": "uv run --no-env-file --locked uvicorn app:create_live_demo --factory --host 127.0.0.1 --port 8765",
     "build": "npm run typecheck && node ui/build.mjs",
     "typecheck": "astryx theme build ui/briefing.theme.ts --out ui/.generated/briefing.css && tsc --noEmit -p ui/tsconfig.json",
     "format:check": "prettier --check \"ui/*.{ts,tsx,mjs}\" \"tests/ui/*.mjs\" \"!**/.env*\" \"!**/*.env*\"",
@@ -13,6 +14,7 @@
     "@astryxdesign/core": "0.7.17",
     "@astryxdesign/theme-neutral": "0.7.17",
     "@stylexjs/stylex": "0.19.2",
+    "lucide-react": "1.84.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },

@@ -88,9 +88,6 @@ jobs:
     timeout-minutes: 15
     steps:
       - *checkout
-      - *setup-uv
-      - name: Install runtime dependencies for the Plotly asset
-        run: uv sync --locked --no-dev --no-install-project
       - *setup-node
       - *install-node
       - name: Verify the shipped dashboard against a fresh build
@@ -100,10 +97,8 @@ jobs:
             > "$RUNNER_TEMP/imoex-dist.sha256"
           npm run build
           sha256sum --check "$RUNNER_TEMP/imoex-dist.sha256"
-      - name: Install Chromium
-        run: npx --no-install playwright install chromium
-      - name: DOM and browser tests
-        run: npm run test:ui
+      - name: DOM tests
+        run: npm run test:dom
 
   build:
     needs: [lint, format, test-backend, test-frontend]

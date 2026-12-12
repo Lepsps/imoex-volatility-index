@@ -186,9 +186,15 @@ def record(db, bundle, origin, expected=None):
     if not last or expected and str(expected) != last:
         raise InsufficientHistory("Изменилась дата данных")
     key = (last, bundle.version)
-    prior = db.execute(
-        "SELECT * FROM direction_forecasts WHERE as_of_date=? AND model_version=?", key
-    ).fetchone()
+    # A displayed experiment is computed from prices, never from private observations.
+    prior = (
+        None
+        if origin == "offline"
+        else db.execute(
+            "SELECT * FROM direction_forecasts WHERE as_of_date=? AND model_version=?",
+            key,
+        ).fetchone()
+    )
     now = datetime.now(UTC).isoformat()
     if prior and prior["origin"] == "offline" and prior["published_at_utc"] is None:
         db.execute(
@@ -206,7 +212,11 @@ def record(db, bundle, origin, expected=None):
             )
     else:
         rows = price_rows(db)
-        data = td.dataset(rows)
+        data = (
+            td.build_direction_features(rows)
+            if origin == "offline"
+            else td.dataset(rows)
+        )
         current = data.tail(1)
         if not np.isfinite(current[bundle.model["columns"]].to_numpy()).all():
             raise InsufficientHistory("Недостаточно непрерывных закрытий")
@@ -313,6 +323,7 @@ def optional_bundle(demo=None):
 def dashboard(db, expected, bundle, demo):
     response = dict(
         direction=None,
+        direction_experimental=demo and bundle is not None,
         direction_history=[],
         direction_published=[],
         direction_status="unavailable",

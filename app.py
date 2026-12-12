@@ -20,8 +20,10 @@ from pydantic import BaseModel, FiniteFloat, computed_field
 
 from imoex import ROOT
 from imoex.direction.service import DEFAULT as DIRECTION_ARTIFACTS
+from imoex.market.iss import read_main_session_calendar
 from imoex.service.forecast import (
     DEFAULT_DATABASE,
+    MOSCOW,
     Forecast,
     PublicationStatus,
     active_version,
@@ -33,6 +35,7 @@ from imoex.service.forecast import (
     refresh_state,
     verify_release_reports,
 )
+from imoex.service.market import Market, market_snapshot
 from imoex.service.storage import refresh_guard
 
 UI = ROOT / "ui" / "dist"
@@ -115,6 +118,7 @@ class DirectionPublication(DirectionPoint):
 
 class DirectionData(BaseModel):
     direction: Direction | None = None
+    direction_experimental: bool = False
     direction_history: list[DirectionPoint] = []
     direction_published: list[DirectionPublication] = []
     direction_status: Literal[
@@ -125,6 +129,7 @@ class DirectionData(BaseModel):
 class Dashboard(DirectionData):
     forecast: Forecast | None
     data: DataStatus
+    market: Market
     offline: bool
     problem: str | None
     refresh_in_progress: bool
@@ -172,11 +177,20 @@ def remaining_delay(attempted_at: str | None, interval: timedelta) -> int | None
     return max(0, ceil(wait.total_seconds())) or None
 
 
+def _candidate_path(root: Path) -> Path | None:
+    try:
+        return root / active_version(root, pointer="candidate.json")
+    except (OSError, ValueError, TypeError, KeyError):
+        LOG.warning("Указатель экспериментальной модели недоступен")
+        return None
+
+
 def create_app(
     database: Path | None = None,
     *,
     offline: bool | None = None,
     demo_direction: Path | None = None,
+    show_experiment: bool = True,
 ) -> FastAPI:
     if database is None:
         database = Path(os.getenv("IMOEX_DATABASE", str(DEFAULT_DATABASE)))
@@ -227,12 +241,20 @@ def create_app(
         try:
             release, history, metrics, cohort = report(active_version())
             refresh_problem, skipped_active_refresh = update_if_due(force)
-            state, prediction, journal, forecast_problem, direction_data = (
+            preview = demo_direction
+            if (
+                preview is None
+                and show_experiment
+                and not (DIRECTION_ARTIFACTS / "active_model.json").exists()
+            ):
+                preview = _candidate_path(DIRECTION_ARTIFACTS)
+            state, prediction, journal, forecast_problem, direction_data, prices = (
                 dashboard_snapshot(
                     database,
                     release,
                     include_direction=True,
-                    demo_direction=demo_direction,
+                    include_prices=True,
+                    demo_direction=preview,
                 )
             )
             refreshing = skipped_active_refresh or refresh_active.is_set()
@@ -247,6 +269,12 @@ def create_app(
             return Dashboard(
                 **extra.model_dump(),
                 forecast=prediction,
+                market=market_snapshot(
+                    prices,
+                    utc_now().astimezone(MOSCOW).date(),
+                    read_main_session_calendar(),
+                    history[0].as_of_date,
+                ),
                 data=DataStatus.model_validate(state, from_attributes=True),
                 offline=offline,
                 problem=forecast_problem or refresh_problem,
@@ -342,13 +370,22 @@ def create_app(
 app = create_app()
 
 
-def create_demo() -> FastAPI:
-    """Explicit local-only factory, separate database and no ISS access."""
+def _demo(offline: bool) -> FastAPI:
     work = ROOT / "runtime" / "direction-work"
-    # Existing installations may have their own locally selected candidate.
     source = work if (work / "candidate.json").is_file() else DIRECTION_ARTIFACTS
     return create_app(
-        work / "demo.sqlite3",
-        offline=True,
-        demo_direction=source / active_version(source, pointer="candidate.json"),
+        work / ("demo.sqlite3" if offline else "live-demo.sqlite3"),
+        offline=offline,
+        demo_direction=_candidate_path(source),
+        show_experiment=False,
     )
+
+
+def create_demo() -> FastAPI:
+    """Local demonstration on the fixed snapshot."""
+    return _demo(offline=True)
+
+
+def create_live_demo() -> FastAPI:
+    """Local demonstration on ISS closes, separate from the public forecast log."""
+    return _demo(offline=False)

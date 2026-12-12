@@ -72,7 +72,7 @@ def test_api_keeps_primary_and_never_exposes_shadow(tmp_path, monkeypatch, candi
     from app import create_app
 
     db = tmp_path / "app.db"
-    with TestClient(create_app(db, offline=True)) as client:
+    with TestClient(create_app(db, offline=True, show_experiment=False)) as client:
         response = client.get("/api/dashboard").json()
         assert response["direction"] is None
         ds.publish(db, candidate, origin="shadow")
@@ -240,3 +240,30 @@ def test_packaged_candidate_rejects_source_drift(tmp_path, monkeypatch):
     monkeypatch.setattr(td, "source_hashes", lambda: hashes)
     with pytest.raises(ValueError, match="Код расчёта изменился"):
         release.verified(ds.DEFAULT / "bdcdac32c4c9b19d")
+
+
+def test_experimental_view_recalculates_without_reading_private_probabilities(
+    tmp_path, candidate
+):
+    import json
+
+    db = tmp_path / "shadow.db"
+    forecast.initialize(db)
+    original = ds.publish(db, candidate, origin="shadow")
+    with forecast.store(db) as sql, sql:
+        values = json.loads(
+            sql.execute("select probabilities from direction_forecasts").fetchone()[0]
+        )
+        values.update(p_up=1.0, p_down=0.0, p_flat=0.0, p_down_1=0.0, p_down_2=0.0)
+        sql.execute(
+            "update direction_forecasts set probabilities=?", (json.dumps(values),)
+        )
+        result = ds.dashboard(sql, original["as_of_date"], candidate, True)
+        assert result["direction"]["p_up"] == pytest.approx(original["p_up"])
+        assert result["direction_published"] == []
+        assert (
+            sql.execute("select published_at_utc from direction_forecasts").fetchone()[
+                0
+            ]
+            is None
+        )
