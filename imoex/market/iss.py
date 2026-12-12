@@ -14,9 +14,11 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlsplit
 from urllib.request import urlopen
 
+from imoex import ROOT
+
 BASE = "https://iss.moex.com/iss/history/engines/stock/markets/index"
 SERIES_CHANGE = date(2025, 9, 16)
-DEFAULT_CA_FILE = Path(__file__).resolve().parent / "certs" / "moex-ca.pem"
+DEFAULT_CA_FILE = ROOT / "certs" / "moex-ca.pem"
 PageReader = Callable[[str, dict], dict]
 
 
@@ -202,7 +204,7 @@ def _pages(
         query["start"] = index + size
 
 
-DEFAULT_CALENDAR = Path(__file__).resolve().parent / "data/main_session_calendar.csv"
+DEFAULT_CALENDAR = ROOT / "data/main_session_calendar.csv"
 
 
 def read_main_session_calendar(path: Path = DEFAULT_CALENDAR) -> dict[date, bool]:
@@ -371,7 +373,7 @@ def load_history(path: Path) -> list[DailyPrice]:
         reader = csv.DictReader(source)
         if reader.fieldnames != list(CSV_FIELDS):
             raise HistoryError(
-                "Неверная схема CSV. Ожидается снимок download_history.py"
+                "Неверная схема CSV. Ожидается снимок imoex.market.download"
             )
         for line, row in enumerate(reader, start=2):
             try:

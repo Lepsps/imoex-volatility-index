@@ -3,8 +3,8 @@ from datetime import date
 
 import pandas as pd
 
-import forecast
-from direction_service import public_log
+from imoex.direction.service import public_log
+from imoex.service import forecast
 
 
 def test_daily_without_browser_and_missed_dates(tmp_path):
@@ -44,7 +44,7 @@ def test_busy_timer_never_calls_iss(tmp_path):
 
 
 def test_diagnostic_error_does_not_undo_ridge(tmp_path, monkeypatch):
-    import direction_service as ds
+    from imoex.direction import service as ds
 
     db = tmp_path / "db"
     forecast.initialize(db)

@@ -17,24 +17,24 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
-import direction_evaluation as de
-from evaluation import (
+from imoex import ROOT
+from imoex.direction import evaluation as de
+from imoex.market.iss import DEFAULT_CALENDAR, read_main_session_calendar
+from imoex.ml.evaluation import (
     TEST_START,
     VALIDATION_START,
     direction_columns,
     direction_coverage,
     feature_audit,
 )
-from features import (
+from imoex.ml.features import (
     DEFAULT_SNAPSHOT,
     DIRECTION_GROUPS,
     build_direction_features,
     build_direction_targets,
     training_history,
 )
-from moex_data import DEFAULT_CALENDAR, read_main_session_calendar
 
-ROOT = Path(__file__).resolve().parent
 FIELDS = [
     "as_of_date",
     "target_start",
@@ -255,6 +255,18 @@ def grid():
     yield "short", dict(max_depth=2, max_iter=50), "seven"
 
 
+def source_hashes():
+    sources = (
+        "imoex/ml/features.py",
+        "imoex/market/iss.py",
+        "imoex/market/download.py",
+        "imoex/ml/evaluation.py",
+        "imoex/direction/evaluation.py",
+        "imoex/direction/train.py",
+    )
+    return {name: digest(ROOT / name) for name in sources}
+
+
 def protocol(snapshot, calendar):
     return json.loads(
         json.dumps(
@@ -281,16 +293,7 @@ def protocol(snapshot, calendar):
                 sigmoid_C=1e4,
                 event_calibration="calibrate growth; preserve conditional masses of nested events",
                 folds_plan="three consecutive outer blocks; first quarter of history warms up three inner folds",
-                code={
-                    n: digest(ROOT / n)
-                    for n in (
-                        "features.py",
-                        "moex_data.py",
-                        "evaluation.py",
-                        "direction_evaluation.py",
-                        "train_direction.py",
-                    )
-                },
+                code=source_hashes(),
             )
         )
     )
@@ -511,7 +514,7 @@ def main():
     parser.add_argument("--database", type=Path)
     args = parser.parse_args()
     if args.evaluate:
-        from direction_release import fresh, historical
+        from imoex.direction.release import fresh, historical
 
         if args.evaluate == "historical":
             print(historical(args.artifacts, args.snapshot, args.calendar)["rows"])

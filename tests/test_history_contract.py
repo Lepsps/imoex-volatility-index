@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from moex_data import (
+from imoex.market.iss import (
     DailyPrice,
     HistoryError,
     fetch_history,

@@ -14,8 +14,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from download_history import read_snapshot
-from moex_data import (
+from imoex import ROOT
+from imoex.market.download import read_snapshot
+from imoex.market.iss import (
     DEFAULT_CALENDAR,
     DailyPrice,
     normalize_history,
@@ -27,7 +28,7 @@ HORIZON = 5
 CLOSE_FEATURES = ["abs_return_1", "rms_5", "rms_20", "rms_22"]
 OHLC_FEATURES = [*CLOSE_FEATURES, "range_pct", "gap_pct"]
 HAR_FEATURES = ["abs_return_1", "rms_5", "rms_22"]
-DEFAULT_SNAPSHOT = Path(__file__).resolve().parent / "data" / "imoex_daily.csv"
+DEFAULT_SNAPSHOT = ROOT / "data" / "imoex_daily.csv"
 DEFAULT_CLOSURES = DEFAULT_CALENDAR
 
 

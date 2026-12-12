@@ -1,7 +1,7 @@
 import pandas as pd
 import pytest
 
-import volatility_experiment as experiment
+from imoex.volatility import experiment
 
 
 def test_quantile_has_own_scoring_and_empirical_coverage():
@@ -19,7 +19,7 @@ def test_saved_candidate_chosen_before_holdout_replays(tmp_path):
     import joblib
     import numpy as np
 
-    from features import build_direction_features, training_history
+    from imoex.ml.features import build_direction_features, training_history
 
     experiment.experiment(tmp_path)
     saved = joblib.load(tmp_path / "candidate.joblib")

@@ -15,17 +15,9 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 
-from download_history import read_snapshot
-from features import (
-    DEFAULT_SNAPSHOT,
-    HORIZON,
-    build_features,
-    build_targets,
-    resegment_history,
-    snapshot_breaks,
-    training_history,
-)
-from moex_data import (
+from imoex import ROOT
+from imoex.market.download import read_snapshot
+from imoex.market.iss import (
     DEFAULT_CA_FILE,
     DEFAULT_CALENDAR,
     DailyPrice,
@@ -36,17 +28,25 @@ from moex_data import (
     read_main_session_calendar,
     validate_daily_range,
 )
-from releases import Release, load_release
-from releases import active_version as active_version
-from releases import verify_release_reports as verify_release_reports
-from storage import SCHEMA as SCHEMA
-from storage import insert_prices, price_rows, refresh_guard, store
-from train import (
+from imoex.ml.features import (
+    DEFAULT_SNAPSHOT,
+    HORIZON,
+    build_features,
+    build_targets,
+    resegment_history,
+    snapshot_breaks,
+    training_history,
+)
+from imoex.service.storage import SCHEMA as SCHEMA
+from imoex.service.storage import insert_prices, price_rows, refresh_guard, store
+from imoex.volatility.release import Release, load_release
+from imoex.volatility.release import active_version as active_version
+from imoex.volatility.release import verify_release_reports as verify_release_reports
+from imoex.volatility.train import (
     DEFAULT_ARTIFACTS,
     predict_nonnegative,
 )
 
-ROOT = Path(__file__).resolve().parent
 DEFAULT_DATABASE = ROOT / "runtime" / "forecast.sqlite3"
 MOSCOW = ZoneInfo("Europe/Moscow")
 LOG = logging.getLogger(__name__)
@@ -323,7 +323,7 @@ def update_facts(
     columns = {record["name"] for record in db.execute("PRAGMA table_info(forecasts)")}
     if "target_start" not in columns:
         db.execute("ALTER TABLE forecasts ADD COLUMN target_start TEXT")
-    from direction_service import update_outcomes
+    from imoex.direction.service import update_outcomes
 
     update_outcomes(db, rows, affected)
     pending = {
@@ -674,7 +674,7 @@ def forecast_log(database: Path) -> pd.DataFrame:
 def dashboard_snapshot(
     database: Path, release: Release, *, include_direction=False, demo_direction=None
 ):
-    import direction_service as ds
+    from imoex.direction import service as ds
 
     bundle = ds.optional_bundle(demo_direction) if include_direction else None
     with store(database) as db, db:
@@ -719,7 +719,7 @@ def daily(
     offline=False,
     reconcile_from=None,
 ):
-    import direction_service as ds
+    from imoex.direction import service as ds
 
     calendar = read_main_session_calendar()
     if (

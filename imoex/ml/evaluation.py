@@ -7,7 +7,8 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from features import (
+from imoex.market.iss import DailyPrice
+from imoex.ml.features import (
     CLOSE_FEATURES,
     HORIZON,
     build_features,
@@ -15,7 +16,6 @@ from features import (
     build_targets,
     training_history,
 )
-from moex_data import DailyPrice
 
 VALIDATION_START = pd.Timestamp("2024-01-01")
 TEST_START = pd.Timestamp("2025-01-01")
@@ -223,7 +223,7 @@ def main() -> None:
 
 def direction_coverage(rows, features, targets):
     """Provide date-level audit trails; never reveal holdout classes during selection."""
-    from features import DIRECTION_GROUPS
+    from imoex.ml.features import DIRECTION_GROUPS
 
     dates = features.as_of_date
     end = targets.target_end
@@ -277,7 +277,7 @@ def direction_coverage(rows, features, targets):
 
 
 def direction_columns(group):
-    from features import DIRECTION_GROUPS
+    from imoex.ml.features import DIRECTION_GROUPS
 
     groups = (
         list(DIRECTION_GROUPS)
@@ -288,7 +288,7 @@ def direction_columns(group):
 
 
 def feature_audit(frame):
-    from features import DIRECTION_GROUPS
+    from imoex.ml.features import DIRECTION_GROUPS
 
     reasons = {
         "short": "Базовый знак и накопленное изменение",

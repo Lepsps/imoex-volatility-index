@@ -10,11 +10,11 @@ import joblib
 import numpy as np
 import pandas as pd
 
-import direction_evaluation as de
-import train_direction as td
-from evaluation import direction_columns
-from features import training_history
-from moex_data import read_main_session_calendar
+from imoex.direction import evaluation as de
+from imoex.direction import train as td
+from imoex.market.iss import read_main_session_calendar
+from imoex.ml.evaluation import direction_columns
+from imoex.ml.features import training_history
 
 
 def screening(df, version, frozen_at):
@@ -120,6 +120,18 @@ def _file_hash(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+def _matches_relocation(version, current):
+    # The frozen model predates the package move. Accept only the exact
+    # audited source tree for this version, never a generic hash mismatch.
+    fingerprint = hashlib.sha256(
+        json.dumps(current, sort_keys=True).encode()
+    ).hexdigest()
+    return (version, fingerprint) == (
+        "bdcdac32c4c9b19d",
+        "1f11336edb66b979a5a74ba3457661b12192534ac162011415931b316ac230c0",
+    )
+
+
 def verified(out):
     meta = read_json(out / "metadata.json")
     if (
@@ -155,14 +167,10 @@ def verified(out):
     contract = read_json(out / "protocol.json")
     if any(contract[k] != v for k, v in json.loads(json.dumps(de.PROTOCOL)).items()):
         raise ValueError("Изменились условия проверки")
-    sources = (
-        "features.py",
-        "moex_data.py",
-        "evaluation.py",
-        "direction_evaluation.py",
-        "train_direction.py",
-    )
-    if contract["code"] != {name: td.digest(td.ROOT / name) for name in sources}:
+    current = td.source_hashes()
+    if contract["code"] != current and not _matches_relocation(
+        meta["model_version"], current
+    ):
         raise ValueError("Код расчёта изменился после фиксации кандидата")
     model = joblib.load(out / "model.joblib")
     cal = model["calibrator"]

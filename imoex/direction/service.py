@@ -13,12 +13,13 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-import train_direction as td
-from direction_release import check_freeze, decide, hashes, read_json, verified
-from features import HORIZON
-from storage import price_rows, store
+from imoex import ROOT
+from imoex.direction import train as td
+from imoex.direction.release import check_freeze, decide, hashes, read_json, verified
+from imoex.ml.features import HORIZON
+from imoex.service.storage import price_rows, store
 
-DEFAULT = Path(__file__).parent / "direction_artifacts"
+DEFAULT = ROOT / "direction_artifacts"
 LOG = logging.getLogger(__name__)
 
 
@@ -250,7 +251,7 @@ def publish(database, bundle, origin="published"):
 
 
 def journal(db):
-    from forecast import publication_status
+    from imoex.service.forecast import publication_status
 
     result = []
     vectors = []
@@ -345,7 +346,7 @@ def dashboard(db, expected, bundle, demo):
 
 
 def observation_report(db, bundle, latest):
-    from direction_release import screening
+    from imoex.direction.release import screening
 
     records = pd.read_sql_query(
         "SELECT * FROM direction_forecasts WHERE model_version=?",

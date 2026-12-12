@@ -7,9 +7,9 @@ import pytest
 from fastapi.testclient import TestClient
 from httpx import ASGITransport, AsyncClient
 
-import forecast
 from app import create_app
-from moex_data import DailyPrice
+from imoex.market.iss import DailyPrice
+from imoex.service import forecast
 
 
 def test_dashboard_serves_existing_forecast_and_history(tmp_path):

@@ -5,9 +5,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
-import features
-from features import build_targets
-from moex_data import DailyPrice
+from imoex.market.iss import DailyPrice
+from imoex.ml import features
+from imoex.ml.features import build_targets
 
 
 def prices(n=30):
@@ -44,7 +44,7 @@ def test_exact_boundaries(price, sign, flags):
 
 
 def test_segment_break_and_delayed_close():
-    from moex_data import normalize_history
+    from imoex.market.iss import normalize_history
 
     rows = prices(8)
     days = [r.trade_date for r in rows]
@@ -84,7 +84,7 @@ def test_constant_prefix_and_resets():
 
 
 def test_coverage_excludes_future_labels():
-    from evaluation import direction_coverage
+    from imoex.ml.evaluation import direction_coverage
 
     rows = prices(40)
     dates, counts = direction_coverage(

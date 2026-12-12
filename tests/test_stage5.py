@@ -10,10 +10,11 @@ import pandas as pd
 import pytest
 from pandas.testing import assert_frame_equal
 
-import forecast
-from download_history import save_snapshot
-from features import training_history
-from forecast import (
+from imoex.market.download import save_snapshot
+from imoex.market.iss import DailyPrice, iss_reader
+from imoex.ml.features import training_history
+from imoex.service import forecast
+from imoex.service.forecast import (
     current_forecast,
     forecast_log,
     history,
@@ -24,7 +25,6 @@ from forecast import (
     refresh_state,
     store,
 )
-from moex_data import DailyPrice, iss_reader
 
 
 @pytest.fixture(scope="module")
@@ -290,9 +290,11 @@ def test_truncated_http_response_preserves_last_success(seeded, monkeypatch):
         attempts += 1
         return TruncatedBody()
 
-    monkeypatch.setattr("moex_data.iss_reader", lambda _ca_file: iss_reader(None))
-    monkeypatch.setattr("moex_data.urlopen", truncated_response)
-    monkeypatch.setattr("moex_data.time.sleep", lambda seconds: None)
+    monkeypatch.setattr(
+        "imoex.market.iss.iss_reader", lambda _ca_file: iss_reader(None)
+    )
+    monkeypatch.setattr("imoex.market.iss.urlopen", truncated_response)
+    monkeypatch.setattr("imoex.market.iss.time.sleep", lambda seconds: None)
     result = refresh_history(database, today=date(2026, 11, 29))
     assert attempts == 2
     assert result.status == "cache"

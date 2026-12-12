@@ -11,8 +11,13 @@ import numpy as np
 import pandas as pd
 import sklearn
 
-from features import HORIZON
-from train import DEFAULT_ARTIFACTS, RELEASE_FORMAT, REPORT_NAMES, release_id
+from imoex.ml.features import HORIZON
+from imoex.volatility.train import (
+    DEFAULT_ARTIFACTS,
+    RELEASE_FORMAT,
+    REPORT_NAMES,
+    release_id,
+)
 
 
 @dataclass(frozen=True)

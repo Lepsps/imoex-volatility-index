@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-import direction_evaluation as de
+from imoex.direction import evaluation as de
 
 
 def sample(n=100):

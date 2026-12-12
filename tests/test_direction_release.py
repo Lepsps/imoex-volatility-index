@@ -1,8 +1,8 @@
 import pandas as pd
 import pytest
 
-import direction_evaluation as de
-from direction_release import decide, eligible
+from imoex.direction import evaluation as de
+from imoex.direction.release import decide, eligible
 
 
 def measurements(n, ll=-0.01, brier=-0.001, bias=-0.01):
@@ -61,7 +61,7 @@ def test_reject_version_mixing_and_preserve_order():
 
 
 def test_historical_mode_requires_verified_bundle(tmp_path, monkeypatch):
-    import train_direction as td
+    from imoex.direction import train as td
 
     monkeypatch.setattr(
         "sys.argv",
@@ -79,7 +79,7 @@ def test_historical_mode_requires_verified_bundle(tmp_path, monkeypatch):
 
 
 def test_validation_rejection_and_exclusions():
-    from direction_release import screening
+    from imoex.direction.release import screening
 
     validation = {k: {"eligible": k != "up_1"} for k in de.EVENTS}
     verdict = decide(measurements(479), measurements(60), validation)
@@ -111,7 +111,7 @@ def test_full_fresh_report_freezes_first_sixty(tmp_path, monkeypatch):
     import json
     import sqlite3
 
-    import direction_release as dr
+    from imoex.direction import release as dr
 
     days = pd.bdate_range("2027-01-11", periods=69)
     p = json.dumps(

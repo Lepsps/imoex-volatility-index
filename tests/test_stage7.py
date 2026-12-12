@@ -14,13 +14,13 @@ from fastapi.testclient import TestClient
 from httpx import ASGITransport, AsyncClient
 
 import app
-import forecast
-import moex_data
 from app import create_app
-from download_history import save_snapshot
-from features import training_history
-from moex_data import iss_reader
-from train import REPORT_NAMES
+from imoex.market import iss as moex_data
+from imoex.market.download import save_snapshot
+from imoex.market.iss import iss_reader
+from imoex.ml.features import training_history
+from imoex.service import forecast
+from imoex.volatility.train import REPORT_NAMES
 
 TESTS = Path(__file__).resolve().parent
 

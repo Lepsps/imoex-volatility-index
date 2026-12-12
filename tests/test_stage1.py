@@ -10,8 +10,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from download_history import main, read_snapshot, save_snapshot
-from moex_data import HistoryError, fetch_history, normalize_history
+from imoex.market.download import main, read_snapshot, save_snapshot
+from imoex.market.iss import HistoryError, fetch_history, normalize_history
 
 FIXTURES = Path(__file__).parent / "fixtures"
 JANUARY_START = date(2024, 1, 9)
@@ -209,7 +209,9 @@ class StageOneHistory(unittest.TestCase):
             ]
             with (
                 patch.object(sys, "argv", options),
-                patch("moex_data.iss_reader", return_value=lambda *args: payload),
+                patch(
+                    "imoex.market.iss.iss_reader", return_value=lambda *args: payload
+                ),
                 redirect_stdout(io.StringIO()),
             ):
                 main()
@@ -248,7 +250,7 @@ class StageOneHistory(unittest.TestCase):
                 replace_file(source, destination)
 
             with patch(
-                "download_history.os.replace", side_effect=fail_metadata_replace
+                "imoex.market.download.os.replace", side_effect=fail_metadata_replace
             ):
                 with self.assertRaisesRegex(OSError, "metadata write failed"):
                     save_snapshot(path, rows, {})
@@ -273,7 +275,7 @@ class StageOneHistory(unittest.TestCase):
 
         with (
             patch.object(sys, "argv", ["download_history.py", "--probe"]),
-            patch("moex_data.iss_reader", return_value=read),
+            patch("imoex.market.iss.iss_reader", return_value=read),
             redirect_stdout(io.StringIO()) as output,
         ):
             with self.assertRaises(SystemExit) as exit_status:

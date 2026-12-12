@@ -4,9 +4,9 @@ from pathlib import Path
 
 from threadpoolctl import threadpool_limits
 
-from download_history import read_snapshot, save_snapshot
-from features import DEFAULT_SNAPSHOT, training_history
-from train import REPORT_NAMES, choose_model, train
+from imoex.market.download import read_snapshot, save_snapshot
+from imoex.ml.features import DEFAULT_SNAPSHOT, training_history
+from imoex.volatility.train import REPORT_NAMES, choose_model, train
 
 
 def test_prefer_ridge_for_close_validation_scores():
@@ -42,7 +42,7 @@ def test_release_id_depends_on_manual_break_when_price_csv_is_unchanged(tmp_path
     ).read_bytes()
     assert original["model_version"] != changed["model_version"]
     assert original["timeline_sha256"] != changed["timeline_sha256"]
-    from moex_data import read_main_session_calendar
+    from imoex.market.iss import read_main_session_calendar
 
     normalized, _ = training_history(
         first, calendar=read_main_session_calendar(calendar_path)

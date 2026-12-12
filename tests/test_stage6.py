@@ -6,9 +6,9 @@ import pytest
 from fastapi.testclient import TestClient
 from pandas.testing import assert_frame_equal
 
-import forecast
 from app import create_app
-from forecast import (
+from imoex.service import forecast
+from imoex.service.forecast import (
     forecast_log,
     history,
     initialize,

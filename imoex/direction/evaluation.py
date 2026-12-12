@@ -3,8 +3,8 @@
 import numpy as np
 import pandas as pd
 
-from evaluation import TEST_START, VALIDATION_START
-from features import HORIZON
+from imoex.ml.evaluation import TEST_START, VALIDATION_START
+from imoex.ml.features import HORIZON
 
 CUTOFF = pd.Timestamp("2026-11-27")
 CLASSES = ("up", "down", "flat")
@@ -50,7 +50,7 @@ def blocks(history, control, count=3):
         or control.as_of_date.duplicated().any()
     ):
         raise ValueError("Недостаточно уникальных упорядоченных дат")
-    from evaluation import DateSplit, validation_folds
+    from imoex.ml.evaluation import DateSplit, validation_folds
 
     split = DateSplit(history, control, control.iloc[:0], history)
     for past, block in validation_folds(split, count):

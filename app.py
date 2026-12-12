@@ -18,8 +18,9 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, FiniteFloat, computed_field
 
-from direction_service import DEFAULT as DIRECTION_ARTIFACTS
-from forecast import (
+from imoex import ROOT
+from imoex.direction.service import DEFAULT as DIRECTION_ARTIFACTS
+from imoex.service.forecast import (
     DEFAULT_DATABASE,
     Forecast,
     PublicationStatus,
@@ -32,9 +33,8 @@ from forecast import (
     refresh_state,
     verify_release_reports,
 )
-from storage import refresh_guard
+from imoex.service.storage import refresh_guard
 
-ROOT = Path(__file__).resolve().parent
 UI = ROOT / "ui" / "dist"
 PLOTLY = Path(plotly.__file__).parent / "package_data" / "plotly.min.js"
 REFRESH_INTERVAL = timedelta(minutes=5)

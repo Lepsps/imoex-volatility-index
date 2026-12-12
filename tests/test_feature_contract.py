@@ -1,8 +1,8 @@
 import unittest
 from datetime import date, timedelta
 
-from features import build_features
-from moex_data import DailyPrice
+from imoex.market.iss import DailyPrice
+from imoex.ml.features import build_features
 
 
 class FeatureContract(unittest.TestCase):
@@ -28,8 +28,8 @@ class FeatureContract(unittest.TestCase):
 def test_complete_snapshot_ignores_external_calendar(tmp_path, monkeypatch):
     import json
 
-    from download_history import save_snapshot
-    from features import main
+    from imoex.market.download import save_snapshot
+    from imoex.ml.features import main
 
     path = tmp_path / "full.csv"
     output = tmp_path / "features.csv"

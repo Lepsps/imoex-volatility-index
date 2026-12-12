@@ -5,8 +5,8 @@ from dataclasses import replace
 import pandas as pd
 from pandas.testing import assert_frame_equal
 
-from features import build_features, build_supervised, build_targets
-from moex_data import DailyPrice
+from imoex.market.iss import DailyPrice
+from imoex.ml.features import build_features, build_supervised, build_targets
 
 
 def history(closes):

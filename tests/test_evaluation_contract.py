@@ -3,11 +3,10 @@ from collections import Counter
 import pandas as pd
 import pytest
 
-import evaluation
-import features
-from evaluation import split_by_time
-from features import build_supervised, training_history
-from moex_data import DailyPrice
+from imoex.market.iss import DailyPrice
+from imoex.ml import evaluation, features
+from imoex.ml.evaluation import split_by_time
+from imoex.ml.features import build_supervised, training_history
 
 
 def test_label_equal_to_first_validation_date_is_purged():
@@ -97,9 +96,9 @@ def test_ewma_uses_past_squared_returns_and_restarts_at_segment_boundary():
 def test_archived_ridge_replays_all_windows_on_original_calendar():
     import numpy as np
 
-    from forecast import load_release
-    from moex_data import DEFAULT_CALENDAR, read_main_session_calendar
-    from train import predict_nonnegative
+    from imoex.market.iss import DEFAULT_CALENDAR, read_main_session_calendar
+    from imoex.service.forecast import load_release
+    from imoex.volatility.train import predict_nonnegative
 
     original = read_main_session_calendar(
         DEFAULT_CALENDAR.with_name("ridge_calendar.csv")

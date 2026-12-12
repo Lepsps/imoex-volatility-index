@@ -1,5 +1,9 @@
 *
-!*.py
+!app.py
+!imoex/
+!imoex/**/
+!imoex/**/*.py
+!imoex/__init__.py
 !Dockerfile
 !pyproject.toml
 !uv.lock

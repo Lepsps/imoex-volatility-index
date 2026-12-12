@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-import train_direction as td
+from imoex.direction import train as td
 
 
 def sample(n=160):
@@ -67,7 +67,7 @@ def test_validation_calibration_and_no_leakage():
 def test_future_prices_never_select_a_new_model(tmp_path, monkeypatch):
     from dataclasses import replace
 
-    from moex_data import DailyPrice
+    from imoex.market.iss import DailyPrice
 
     rows = [
         DailyPrice(

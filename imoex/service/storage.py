@@ -6,7 +6,7 @@ from dataclasses import asdict
 from datetime import date
 from pathlib import Path
 
-from moex_data import DailyPrice
+from imoex.market.iss import DailyPrice
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS daily_prices (

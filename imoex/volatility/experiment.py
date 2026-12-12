@@ -12,13 +12,13 @@ from sklearn.metrics import mean_pinball_loss
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
-from evaluation import (
+from imoex.ml.evaluation import (
     LEGACY_STRONG_THRESHOLD,
     score_predictions,
     split_by_time,
     validation_folds,
 )
-from features import (
+from imoex.ml.features import (
     HAR_FEATURES,
     build_direction_features,
     build_targets,

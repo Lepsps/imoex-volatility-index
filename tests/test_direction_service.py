@@ -5,9 +5,9 @@ from datetime import date
 import pandas as pd
 import pytest
 
-import direction_service as ds
-import forecast
-import train_direction as td
+from imoex.direction import service as ds
+from imoex.direction import train as td
+from imoex.service import forecast
 
 
 @pytest.fixture
@@ -230,3 +230,13 @@ def test_packaged_demo_works_without_runtime_and_does_not_activate(
     assert not (tmp_path / "runtime" / "forecast.sqlite3").exists()
     with pytest.raises(ValueError, match="подтверждения допуска"):
         ds.load_bundle(ds.DEFAULT / "bdcdac32c4c9b19d")
+
+
+def test_packaged_candidate_rejects_source_drift(tmp_path, monkeypatch):
+    from imoex.direction import release
+
+    hashes = td.source_hashes()
+    hashes["imoex/ml/features.py"] = "0" * 64
+    monkeypatch.setattr(td, "source_hashes", lambda: hashes)
+    with pytest.raises(ValueError, match="Код расчёта изменился"):
+        release.verified(ds.DEFAULT / "bdcdac32c4c9b19d")
