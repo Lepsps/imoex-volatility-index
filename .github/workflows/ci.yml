@@ -36,6 +36,19 @@ jobs:
           require-checksums: true
       - name: Install test dependencies
         run: uv sync --locked --no-install-project
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.23.2"
+      - name: Build and verify dashboard before Python tests
+        run: |
+          npm ci
+          npm run build
+          npx --no-install astryx doctor --built ui/dist
+          git ls-files --error-unmatch -- ui/dist/component.js ui/dist/component.css ui/dist/index.html ui/dist/imoex-titanium.webp ui/dist/adwaita-sans.woff2 ui/dist/adwaita-sans-license.txt
+          git diff --exit-code -- ui/dist/component.js ui/dist/component.css ui/dist/index.html ui/dist/imoex-titanium.webp ui/dist/adwaita-sans.woff2 ui/dist/adwaita-sans-license.txt
+          npx --no-install playwright install chromium
+          npm run test:ui
       - name: Run Ruff
         run: |
           uv run --no-sync --no-env-file ruff check --no-cache --extend-exclude=".env,.env.*,*.env" .

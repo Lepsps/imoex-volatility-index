@@ -66,7 +66,10 @@ def deliver(database, *rows):
     return refresh_history(
         database,
         today=rows[-1].trade_date,
-        fetch=lambda start, end, *, ca_file: list(rows),
+        fetch=lambda start, end, *, ca_file: (
+            [r for r in history(database) if start <= r.trade_date < rows[0].trade_date]
+            + list(rows)
+        ),
     )
 
 
@@ -79,10 +82,10 @@ def test_weekend_refetch_includes_anchor_and_next_session_appends_once(seeded, r
 
     def fetch(start, end, *, ca_file):
         requests.append((start, end))
-        return [anchor]
+        return initial
 
     weekend = refresh_history(database, today=sunday, fetch=fetch)
-    assert requests == [(anchor.trade_date, sunday)]
+    assert requests == [(initial[0].trade_date, sunday)]
     assert weekend.status == "iss" and weekend.added == 0
     assert weekend.latest_date == "2026-11-27"
     assert history(database) == initial
@@ -132,10 +135,10 @@ def test_overlapping_refreshes_merge_against_the_committed_cache(seeded):
     reply_ready = Event()
 
     def slower_fetch(start, end, *, ca_file):
-        assert (start, end) == (anchor.trade_date, tuesday.trade_date)
+        assert (start, end) == (initial[0].trade_date, tuesday.trade_date)
         request_started.set()
         assert reply_ready.wait(timeout=5)
-        return [anchor, monday, tuesday]
+        return [*initial, monday, tuesday]
 
     with ThreadPoolExecutor(max_workers=1) as pool:
         pending = pool.submit(
@@ -258,7 +261,7 @@ def test_late_close_restores_continuity_and_completes_published_forecast(
         current_forecast(database, release)
 
     def repaired_archive(start, end, *, ca_file):
-        return [row for row in [friday, *next_week] if start <= row.trade_date <= end]
+        return [row for row in [*initial, *next_week] if start <= row.trade_date <= end]
 
     repaired = refresh_history(
         database, today=next_week[-1].trade_date, fetch=repaired_archive
@@ -480,7 +483,7 @@ def test_january_backfill_repairs_missing_session_and_respects_manual_break(
             database,
             today=january[-1].trade_date,
             fetch=lambda first, last, *, ca_file: [
-                row for row in [start[-1], *january] if first <= row.trade_date <= last
+                row for row in [*start, *january] if first <= row.trade_date <= last
             ],
         ).added
         == 1
@@ -503,7 +506,12 @@ def test_refresh_warns_outside_contiguous_calendar_coverage_with_conservative_fa
 ):
     anchor, latest = quote(anchor_day, 100), quote(next_day, 101)
     database = seed_database(tmp_path, [anchor])
-    result = deliver(database, anchor, latest)
+    result = refresh_history(
+        database,
+        today=latest.trade_date,
+        calendar_path=forecast.DEFAULT_CALENDAR.with_name("ridge_calendar.csv"),
+        fetch=lambda *a, **k: [anchor, latest],
+    )
     assert result.status == "iss"
     assert history(database) == [anchor, replace(latest, segment=1)]
     assert f"{anchor_day} — {next_day}" in caplog.text
@@ -516,7 +524,11 @@ def test_valid_high_revision_and_next_close_are_applied_once(seeded):
     following = quote("2026-11-30", 101)
 
     def archived(start, end, *, ca_file):
-        return [row for row in (corrected, following) if start <= row.trade_date <= end]
+        return [
+            row
+            for row in (*initial[:-1], corrected, following)
+            if start <= row.trade_date <= end
+        ]
 
     result = refresh_history(database, today=following.trade_date, fetch=archived)
     assert result.status == "iss"
@@ -564,8 +576,8 @@ def test_concurrent_revision_reloads_once_from_current_anchor(seeded):
         if len(requests) == 1:
             started.set()
             assert release_packet.wait(timeout=5)
-            return [old_anchor, monday, tuesday]
-        return [monday, tuesday]
+            return [*initial, monday, tuesday]
+        return [*initial[:-1], corrected, monday, tuesday]
 
     with ThreadPoolExecutor(max_workers=1) as pool:
         first = pool.submit(
@@ -579,8 +591,8 @@ def test_concurrent_revision_reloads_once_from_current_anchor(seeded):
         assert first.result(timeout=5).added == 1
 
     assert requests == [
-        (old_anchor.trade_date, tuesday.trade_date),
-        (monday.trade_date, tuesday.trade_date),
+        (initial[0].trade_date, tuesday.trade_date),
+        (initial[0].trade_date, tuesday.trade_date),
     ]
     assert history(database) == [*initial[:-1], corrected, monday, tuesday]
 
@@ -614,8 +626,12 @@ def test_revised_close_recalculates_completed_fact_without_republishing(
 
 @pytest.mark.parametrize("also_revise_close", [False, True])
 def test_late_official_session_updates_old_completed_window(
-    tmp_path, release, also_revise_close
+    tmp_path, release, also_revise_close, monkeypatch
 ):
+    # This fixture simulates a late Saturday price outside the verified calendar.
+    monkeypatch.setattr(
+        forecast, "read_main_session_calendar", lambda path: {date(2027, 1, 1): False}
+    )
     start = [
         quote(str(day.date()), 100)
         for day in pd.bdate_range(end="2027-02-01", periods=23)
@@ -658,13 +674,13 @@ def test_second_concurrent_revision_preserves_last_verified_price(seeded):
     verified = []
 
     def stale_fetch(start, end, *, ca_file):
-        assert start == end == anchor.trade_date
+        assert start == initial[0].trade_date and end == anchor.trade_date
         if not verified:
             verified.append(deliver(database, middle))
-            return [anchor]
+            return initial
         assert len(verified) == 1
         verified.append(deliver(database, latest))
-        return [middle]
+        return [*initial[:-1], middle]
 
     state = refresh_history(database, today=anchor.trade_date, fetch=stale_fetch)
     assert [attempt.status for attempt in verified] == ["iss", "iss"]
@@ -807,3 +823,50 @@ def test_target_start_migration_on_existing_forecasts(seeded, release, scenario)
         recovered = forecast_log(database)
         assert recovered.iloc[0]["target_start"] == "2026-11-30"
         assert_frame_equal(original[immutable], recovered[immutable])
+
+
+def test_closed_day_packet_cannot_overwrite_cache_or_journal(seeded, release):
+    db, initial = seeded
+    current_forecast(db, release)
+    before = forecast_log(db)
+    result = deliver(
+        db, initial[-1], quote("2026-12-05", 100), quote("2026-12-07", 100)
+    )
+    assert result.status == "cache"
+    assert history(db) == initial
+    assert_frame_equal(before, forecast_log(db))
+
+
+def test_complete_schedule_legacy_schema_and_rollback(tmp_path):
+    rows = [quote("2026-12-05", 100)]
+    db = seed_database(tmp_path, rows)
+    with store(db) as conn, conn:
+        conn.execute(
+            "INSERT OR IGNORE INTO snapshot_state VALUES (1, ?)", ("2026-12-05",)
+        )
+        conn.execute("DROP TABLE IF EXISTS snapshot_schedule")
+        conn.execute("DELETE FROM calendar_state")
+    initialize(db, tmp_path / "snapshot.csv")
+    assert history(db) == rows
+
+
+def test_recheck_twenty_five_closes_revises_start(seeded, release):
+    database, initial = seeded
+    published = current_forecast(database, release)
+    future = [
+        quote(d, 100)
+        for d in ("2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04")
+    ]
+    assert deliver(database, initial[-1], *future).status == "iss"
+    revised = [*initial[:-1], replace(initial[-1], close=101), *future]
+    starts = []
+
+    def fetch(start, end, **options):
+        starts.append(start)
+        return [r for r in revised if start <= r.trade_date <= end]
+
+    refresh_history(database, today=future[-1].trade_date, fetch=fetch)
+    assert starts == [revised[-25].trade_date]
+    row = forecast_log(database).iloc[0]
+    assert row.prediction_pct == published.prediction_pct
+    assert row.actual_pct == pytest.approx(100 / 101 / 5**0.5)

@@ -59,7 +59,9 @@ def test_published_pending_forecast_survives_restart_and_reports_cached_source(
     assert snapshot["forecast"]["baseline_pct"] == record["baseline_pct"]
 
     success = refresh_history(
-        database, today=latest.trade_date, fetch=lambda start, end, *, ca_file: [latest]
+        database,
+        today=latest.trade_date,
+        fetch=lambda start, end, *, ca_file: history(database)[-25:],
     )
 
     def unavailable(start, end, *, ca_file):
@@ -113,7 +115,7 @@ def test_published_forecast_keeps_timing_when_fact_arrives(
     refresh_history(
         database,
         today=additions[-1].trade_date,
-        fetch=lambda *args, **kwargs: additions,
+        fetch=lambda *args, **kwargs: history(database)[-25:-1] + additions,
     )
     initial_record = open_dashboard(database)["published"][0]
     assert initial_record["evaluation_status"] == expected_status

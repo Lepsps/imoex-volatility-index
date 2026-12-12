@@ -107,7 +107,7 @@ body { margin: 0; }
 
 .report-grid {
   display: grid;
-  grid-template-columns: minmax(17rem, 1fr) minmax(0, 2.2fr);
+  grid-template-columns: minmax(min(17rem,100%), 1fr) minmax(0, 2.2fr);
   gap: clamp(1rem, 2.35vw, 2rem);
   align-items: start;
 }
@@ -233,4 +233,83 @@ body { margin: 0; }
   .history-panel .astryx-tab { padding-inline: 0.45rem; }
   .detail-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .detail-grid dl:last-child { grid-column: 1 / -1; }
+}
+
+.dashboard-title { padding-block: clamp(1.7rem, 3.2vw, 3rem); }
+.dashboard-title h1 { overflow-wrap: anywhere; text-wrap: balance; }
+.joint-report { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
+.joint-report .history { grid-column: 1 / -1; }
+.joint-report .forecast-panel { grid-template-columns: minmax(0, 1fr); min-inline-size: 0; }
+.direction-panel {
+  background: var(--color-background-surface);
+  border-radius: var(--report-radius);
+  padding: var(--report-panel-inset);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.direction-panel h2 { font: 660 1.4rem/1.2 var(--font-family-heading); }
+.direction-panel p { margin-block-start: 1rem; max-inline-size: 59ch; }
+.experiment { font-weight: 650; color: var(--report-sage-ink); }
+.odds { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .25rem .8rem; margin-block: 1.5rem 1rem; }
+.odds dt { grid-row: 1; align-self: end; }
+.odds dd {
+  font: 580 clamp(2rem,4.2vw,4rem)/1.1 var(--font-family-heading);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.035em;
+}
+.odds dd:first-of-type { color: var(--color-accent); }
+.probability-track { display: flex; gap: .2rem; height: .6rem; }
+.probability-track i { background: var(--chart-actual); }
+.probability-track i:first-child { background: var(--color-accent); }
+.probability-track i:nth-child(2) { background: var(--report-sage-track); }
+.threshold { display: flex; justify-content: space-between; gap: .5rem; flex-wrap: wrap; }
+.report-controls label, .report-controls select, .report-controls input { max-inline-size: 100%; min-inline-size: 0; }
+.report-controls input {
+  background: var(--color-background-surface);
+  color: var(--color-text-primary);
+  font: inherit;
+  border: 0.0625rem solid var(--report-control);
+  padding: .5rem;
+  min-block-size: 2.75rem;
+  border-radius: .55rem;
+}
+.report-controls select { inline-size: min(100%, 22rem); }
+.range-controls { display: flex; flex-wrap: wrap; gap: .3rem; margin-block: 1rem; }
+.range-controls button, .all-dates button {
+  background: transparent;
+  color: var(--report-sage-ink);
+  padding: .5rem .7rem;
+  min-block-size: 2.75rem;
+  border-radius: .5rem;
+  font: inherit;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.range-controls button:hover, .all-dates button:hover { background: var(--report-sage); }
+.range-controls button[aria-pressed=true] { color: var(--color-on-accent); background: var(--color-accent); }
+.dashboard-shell :where(button, input, [role=tabpanel]):focus-visible { outline: 0.125rem solid var(--color-accent); outline-offset: .1875rem; }
+.history-content summary { font-weight: 620; cursor: pointer; margin-block-start: .8rem; color: var(--color-accent); }
+.missing-day { padding-block: 1rem; display: grid; gap: .75rem; justify-items: start; }
+.detail-grid { grid-template-columns: repeat(auto-fit,minmax(min(100%,8.6rem),1fr)); }
+.report-details { overflow-wrap: anywhere; }
+.detail-grid dl:last-child { grid-column: auto; }
+@media (max-width: 54rem) {
+  .joint-report { grid-template-columns: minmax(0,1fr); }
+}
+@media (max-width: 36rem) {
+  .forecast-explainer dl { grid-template-columns: minmax(0,1fr); }
+  .dashboard-title { padding-block: 1.8rem 2rem; }
+  .forecast-panel, .history-content { overflow-wrap: anywhere; }
+}
+
+.report-grid > * { min-inline-size: 0; overflow-wrap: anywhere; }
+.forecast-panel, .direction-panel { container-type: inline-size; }
+.forecast-number { font-size: min(clamp(3.7rem, 6.6vw, 5.6rem), 29cqi); }
+.odds dd { font-size: min(clamp(2rem,4.2vw,4rem), 15cqi); }
+.report-controls input, .report-controls select { box-sizing: border-box; }
+.dashboard-header .astryx-button { max-inline-size: 100%; white-space: normal; }
+@container (max-width: 14rem) {
+  .odds { display: block; }
+  .odds dd { margin-block-end: 1rem; }
+  .context-row { grid-template-columns: minmax(0,1fr); }
 }

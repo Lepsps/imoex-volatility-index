@@ -92,3 +92,34 @@ def test_ewma_uses_past_squared_returns_and_restarts_at_segment_boundary():
     assert pd.isna(estimate.loc[dates[3]])
     assert estimate.loc[dates[4]] == pytest.approx(4.0)
     assert estimate.iloc[:3].equals(features.ewma_20(rows[:3]))
+
+
+def test_archived_ridge_replays_all_windows_on_original_calendar():
+    import numpy as np
+
+    from forecast import load_release
+    from moex_data import DEFAULT_CALENDAR, read_main_session_calendar
+    from train import predict_nonnegative
+
+    original = read_main_session_calendar(
+        DEFAULT_CALENDAR.with_name("ridge_calendar.csv")
+    )
+    rows, _ = training_history(calendar=original)
+    test = split_by_time(build_supervised(rows)).test.reset_index(drop=True)
+    release = load_release(version="0f87825a829cbb16")
+    archived = pd.read_csv(
+        release.directory / "test_predictions.csv",
+        parse_dates=["as_of_date", "target_end"],
+    )
+    assert len(archived) == 479
+    for name in ("as_of_date", "target_end"):
+        assert (test[name] == archived[name]).all()
+    for values, field in [
+        (test.target_pct, "target_pct"),
+        (test.rms_5, "baseline_pct"),
+        (
+            predict_nonnegative(release.model, test, release.metadata["features"]),
+            "prediction_pct",
+        ),
+    ]:
+        np.testing.assert_allclose(values, archived[field], rtol=0, atol=1e-12)

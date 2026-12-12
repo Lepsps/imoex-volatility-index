@@ -31,6 +31,7 @@ from forecast import (
     refresh_state,
     verify_release_reports,
 )
+from storage import refresh_guard
 
 ROOT = Path(__file__).resolve().parent
 UI = ROOT / "ui" / "dist"
@@ -50,6 +51,7 @@ class HistoryPoint(BaseModel):
 
 
 class PublishedPoint(HistoryPoint):
+    method: str | None = None
     model_version: str
     published_at_utc: datetime
     completed: int
@@ -78,7 +80,48 @@ class DataStatus(BaseModel):
     updated_at: datetime | None
 
 
-class Dashboard(BaseModel):
+class DirectionThreshold(BaseModel):
+    threshold_pct: FiniteFloat
+    p_up_at_least_threshold: FiniteFloat | None
+    p_down_at_least_threshold: FiniteFloat | None
+
+
+class Direction(BaseModel):
+    reference_up: FiniteFloat | None = None
+    reference_down: FiniteFloat | None = None
+    method: str | None = None
+    as_of_date: date
+    horizon: Literal[5]
+    model_version: str
+    p_up: FiniteFloat
+    p_down: FiniteFloat
+    p_flat: FiniteFloat
+    thresholds: list[DirectionThreshold]
+
+
+class DirectionPoint(Direction):
+    target_start: date | None
+    target_end: date | None
+    actual_return_pct: FiniteFloat | None
+    direction: Literal["up", "down", "flat"] | None
+
+
+class DirectionPublication(DirectionPoint):
+    published_at_utc: datetime
+    evaluation_status: PublicationStatus
+    completed: int
+
+
+class DirectionData(BaseModel):
+    direction: Direction | None = None
+    direction_history: list[DirectionPoint] = []
+    direction_published: list[DirectionPublication] = []
+    direction_status: Literal[
+        "ready", "experimental", "insufficient_history", "unavailable"
+    ] = "unavailable"
+
+
+class Dashboard(DirectionData):
     forecast: Forecast | None
     data: DataStatus
     offline: bool
@@ -128,7 +171,12 @@ def remaining_delay(attempted_at: str | None, interval: timedelta) -> int | None
     return max(0, ceil(wait.total_seconds())) or None
 
 
-def create_app(database: Path | None = None, *, offline: bool | None = None) -> FastAPI:
+def create_app(
+    database: Path | None = None,
+    *,
+    offline: bool | None = None,
+    demo_direction: Path | None = None,
+) -> FastAPI:
     if database is None:
         database = Path(os.getenv("IMOEX_DATABASE", str(DEFAULT_DATABASE)))
     if offline is None:
@@ -159,7 +207,10 @@ def create_app(database: Path | None = None, *, offline: bool | None = None) -> 
             interval = MANUAL_REFRESH_INTERVAL if force else REFRESH_INTERVAL
             if remaining_delay(attempted_at, interval) is None:
                 refresh_active.set()
-                refresh_history(database)
+                with refresh_guard(database) as acquired:
+                    if not acquired:
+                        return None, True
+                    refresh_history(database)
         except ValueError as error:
             LOG.warning("Проверка ISS пропущена: %s", error)
             return (
@@ -175,14 +226,25 @@ def create_app(database: Path | None = None, *, offline: bool | None = None) -> 
         try:
             release, history, metrics, cohort = report(active_version())
             refresh_problem, skipped_active_refresh = update_if_due(force)
-            state, prediction, journal, forecast_problem = dashboard_snapshot(
-                database, release
+            state, prediction, journal, forecast_problem, direction_data = (
+                dashboard_snapshot(
+                    database,
+                    release,
+                    include_direction=True,
+                    demo_direction=demo_direction,
+                )
             )
             refreshing = skipped_active_refresh or refresh_active.is_set()
             if state.status == "cache" and not refreshing:
                 refresh_problem = "ISS временно недоступен. Используется последнее проверенное закрытие."
             published = records(journal.rename(columns={"actual_pct": "target_pct"}))
+            try:
+                extra = DirectionData.model_validate(direction_data)
+            except ValueError:
+                LOG.exception("Некорректный ответ модели направления")
+                extra = DirectionData()
             return Dashboard(
+                **extra.model_dump(),
                 forecast=prediction,
                 data=DataStatus.model_validate(state, from_attributes=True),
                 offline=offline,
@@ -277,3 +339,13 @@ def create_app(database: Path | None = None, *, offline: bool | None = None) -> 
 
 
 app = create_app()
+
+
+def create_demo() -> FastAPI:
+    """Explicit local-only factory, separate database and no ISS access."""
+    work = ROOT / "runtime" / "direction-work"
+    return create_app(
+        work / "demo.sqlite3",
+        offline=True,
+        demo_direction=work / active_version(work, pointer="candidate.json"),
+    )

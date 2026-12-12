@@ -4,10 +4,24 @@ import {Button} from '@astryxdesign/core/Button';
 import {Layout, LayoutContent} from '@astryxdesign/core/Layout';
 import {StatusDot} from '@astryxdesign/core/StatusDot';
 import {Tab, TabList} from '@astryxdesign/core/TabList';
+import {
+  DirectionPanel,
+  Thresholds,
+  ProbabilityMetrics,
+  oddsLabels,
+  type Direction,
+  type Outcome,
+} from './direction';
 import {HistoryChart} from './history-chart';
 import {day, number, percent, timestamp} from './format';
 
 export type HistoryPoint = {
+  outcome?: Outcome;
+  method?: string;
+  model_version?: string;
+  published_at_utc?: string;
+  evaluation_status?: Outcome['evaluation_status'];
+  completed?: number;
   as_of_date: string;
   target_end: string | null;
   prediction_pct: number;
@@ -32,6 +46,10 @@ const evaluationLabels: Record<PublishedPoint['evaluation_status'], string> = {
 
 type Metric = {method: string; rows: number; mae_pp: number; bias_pp: number};
 type DashboardData = {
+  direction?: Direction | null;
+  direction_status?: 'experimental' | 'unavailable' | 'insufficient_history' | 'ready';
+  direction_history?: Outcome[];
+  direction_published?: Outcome[];
   forecast: {
     as_of_date: string;
     prediction_pct: number;
@@ -57,6 +75,8 @@ type DashboardData = {
 
 const methods: Record<string, string> = {
   ridge: 'Ridge',
+  boost: 'Бустинг',
+  logistic: 'Логистическая регрессия',
   boost_close: 'Бустинг по закрытиям',
   boost_ohlc: 'Бустинг по OHLC',
   rms_5: 'Ориентир за 5 сессий',
@@ -77,12 +97,23 @@ function Overview({payload, waiting}: {payload: DashboardData; waiting: boolean}
   return (
     <aside className="forecast-panel" aria-labelledby="forecast-title">
       <header className="forecast-lead">
-        <h2 id="forecast-title">Текущий прогноз</h2>
+        <h2 id="forecast-title">{payload.direction ? 'Волатильность' : 'Текущий прогноз'}</h2>
         <p className="forecast-number">
-          {forecast ? <>{number(forecast.prediction_pct)}<small>%</small></> : '—'}
+          {forecast ? (
+            <>
+              {number(forecast.prediction_pct)}
+              <small>%</small>
+            </>
+          ) : (
+            '—'
+          )}
         </p>
         <p className="forecast-unit">Ожидаемый масштаб колебаний за сессию</p>
-        {close && <p className="forecast-date">По закрытию <time dateTime={close}>{day(close)}</time></p>}
+        {close && (
+          <p className="forecast-date">
+            По закрытию <time dateTime={close}>{day(close)}</time>
+          </p>
+        )}
       </header>
       <section className="forecast-context" aria-label="Исторические ориентиры">
         <article className="context-row">
@@ -94,18 +125,39 @@ function Overview({payload, waiting}: {payload: DashboardData; waiting: boolean}
           <h3>Положение в истории</h3>
           <strong>{percent(percentile, 0)}</strong>
           <p>Доля прошлых периодов с меньшей волатильностью</p>
-          {percentile != null && <meter min={0} max={100} value={percentile} aria-label="Доля прошлых периодов с меньшей волатильностью" />}
+          {percentile != null && (
+            <meter
+              min={0}
+              max={100}
+              value={percentile}
+              aria-label="Доля прошлых периодов с меньшей волатильностью"
+            />
+          )}
         </article>
       </section>
       <footer className="source-note" role="status">
-        <p className="source-state"><StatusDot label={source.label} variant={source.variant} />{source.label}</p>
-        {data.updated_at && <p>Последняя успешная проверка <time dateTime={data.updated_at}>{timestamp(data.updated_at)} МСК</time></p>}
+        <p className="source-state">
+          <StatusDot label={source.label} variant={source.variant} />
+          {source.label}
+        </p>
+        {data.updated_at && (
+          <p>
+            Последняя успешная проверка{' '}
+            <time dateTime={data.updated_at}>{timestamp(data.updated_at)} МСК</time>
+          </p>
+        )}
         {offline && <p>Автономный режим</p>}
         {payload.refresh_in_progress ? (
           <p>На момент запроса уже шла проверка ISS. Показаны сохранённые данные.</p>
-        ) : waiting && <p>Повторная проверка доступна через несколько секунд.</p>}
+        ) : (
+          waiting && <p>Повторная проверка доступна через несколько секунд.</p>
+        )}
         {!offline && data.status === 'iss' && !payload.refresh_in_progress && !waiting && (
           <p>При открытии отчёта сохранённые данные проверяются по ISS с интервалом пять минут.</p>
+        )}
+        {payload.direction_status === 'unavailable' && <p>Прогноз направления пока недоступен.</p>}
+        {payload.direction_status === 'insufficient_history' && (
+          <p>Для оценки направления пока мало закрытий.</p>
         )}
         {problem && <p className="source-problem">{problem}</p>}
       </footer>
@@ -113,46 +165,302 @@ function Overview({payload, waiting}: {payload: DashboardData; waiting: boolean}
   );
 }
 
-function ReportDates({rows, selection, setSelection, version, setVersion, versions}: {
+type FilterState = {version?: string; date?: string; period?: number; event?: 'p_up' | 'p_down'};
+function ReportDates({
+  rows,
+  publications,
+  active,
+  odds,
+  filters,
+  update,
+}: {
+  filters: FilterState;
+  update: (change: FilterState) => void;
   rows: HistoryPoint[];
-  selection: string;
-  setSelection: (date: string) => void;
-  version?: string;
-  setVersion?: (version: string) => void;
-  versions?: string[];
+  publications: boolean;
+  active?: string;
+  odds: boolean;
 }) {
-  const selected = rows.find(row => row.as_of_date === selection) ?? rows.at(-1);
-  if (!selected) return <p className="empty">Опубликованных прогнозов пока нет.</p>;
-  const actual = selected.target_pct;
-  const error = actual === null ? '—' : `${number(Math.abs(actual - selected.prediction_pct))} п. п.`;
-  const published = 'published_at_utc' in selected ? selected as PublishedPoint : null;
+  const versions = [...new Set(rows.map((r) => r.model_version).filter((v): v is string => !!v))];
+  const {version: chosenVersion = '', date: chosenDate = '', period = 0, event = 'p_up'} = filters;
+  const setDate = (date: string) => update({date});
+  const setVersion = (version: string) => update({version});
+  const setPeriod = (period: number) => update({period});
+  const setEvent = (event: 'p_up' | 'p_down') => update({event});
+  if (!rows.length)
+    return (
+      <p className="empty">
+        {publications ? 'Опубликованных прогнозов пока нет.' : 'Нет данных исторической проверки.'}
+      </p>
+    );
+  const version = versions.includes(chosenVersion)
+    ? chosenVersion
+    : active && versions.includes(active)
+      ? active
+      : rows.at(-1)?.model_version;
+  const source = rows.filter((r) => !publications || r.model_version === version);
+  const latest = source.at(-1)!.as_of_date;
+  const since = new Date(latest);
+  const lastDay = since.getUTCDate();
+  since.setUTCDate(1);
+  since.setUTCMonth(since.getUTCMonth() - period);
+  const endOfMonth = new Date(Date.UTC(since.getUTCFullYear(), since.getUTCMonth() + 1, 0));
+  since.setUTCDate(Math.min(lastDay, endOfMonth.getUTCDate()));
+  const points = source.filter((r) => !period || r.as_of_date >= since.toISOString().slice(0, 10));
+  const current = chosenDate || latest;
+  const at = points.findIndex((row) => row.as_of_date === current);
+  const selected = points[at];
+  const closest = points.reduce((a, b) =>
+    Math.abs(Date.parse(b.as_of_date) - Date.parse(current)) <
+    Math.abs(Date.parse(a.as_of_date) - Date.parse(current))
+      ? b
+      : a,
+  );
+  const byMonth = new Map<string, HistoryPoint[]>();
+  for (const row of points.slice().reverse()) {
+    const month = row.as_of_date.slice(0, 7);
+    if (!byMonth.has(month)) byMonth.set(month, []);
+    byMonth.get(month)!.push(row);
+  }
+  const timed = source.filter((p) => p.evaluation_status === 'on_time' && p.target_pct != null);
+  const mae = (field: 'prediction_pct' | 'baseline_pct') =>
+    number(timed.reduce((total, p) => total + Math.abs(p.target_pct! - p[field]), 0) / timed.length, 3);
+  const outcome = selected?.outcome;
+  const labels = outcome ? oddsLabels(outcome) : [];
+  const actual = selected?.target_pct;
   return (
     <>
+      {publications && (
+        <section className="report-controls">
+          <label>
+            Версия модели
+            <select
+              className="version-choice"
+              value={version}
+              onChange={(e) => {
+                setDate(current);
+                setVersion(e.target.value);
+                setPeriod(0);
+              }}
+            >
+              {versions.map((v) => {
+                const part = rows.filter((r) => r.model_version === v);
+                return (
+                  <option key={v} value={v}>
+                    {methods[part[0].method ?? ''] ?? (odds ? 'Направление' : 'Волатильность')} ·{' '}
+                    {v === active ? 'Активная · ' : ''}
+                    {day(part.at(-1)!.as_of_date)} · с фактом {part.filter((r) => r.target_end).length} из{' '}
+                    {part.length} · {v}
+                  </option>
+                );
+              })}
+            </select>
+          </label>
+          <details className="all-dates">
+            <summary>Все публикации ({rows.length})</summary>
+            <ol>
+              {rows
+                .slice()
+                .reverse()
+                .map((r) => (
+                  <li key={r.model_version + r.as_of_date}>
+                    <button
+                      onClick={() => {
+                        setDate(r.as_of_date);
+                        setVersion(r.model_version!);
+                        setPeriod(0);
+                      }}
+                    >
+                      {day(r.as_of_date)} · {r.evaluation_status && evaluationLabels[r.evaluation_status]} ·{' '}
+                      {r.model_version}
+                    </button>
+                  </li>
+                ))}
+            </ol>
+          </details>
+        </section>
+      )}
+      <section className="range-controls" aria-label="Период графика">
+        {[
+          [1, '1 мес.'],
+          [3, '3 мес.'],
+          [6, '6 мес.'],
+          [12, 'Год'],
+          [0, 'Всё'],
+        ].map(([n, label]) => (
+          <button
+            key={n}
+            aria-pressed={period === n}
+            onClick={() => {
+              setPeriod(Number(n));
+              setDate(latest);
+            }}
+          >
+            {label}
+          </button>
+        ))}
+        <button
+          onClick={() => {
+            setPeriod(0);
+            setDate(latest);
+            window.dispatchEvent(new Event('imoex-reset'));
+          }}
+        >
+          Сбросить масштаб
+        </button>
+      </section>
       <section className="report-controls" aria-label="Фильтры истории">
-        <label>Дата прогноза
-          <select value={selected.as_of_date} onChange={event => setSelection(event.target.value)}>
-            {rows.slice().reverse().map(row => <option key={row.as_of_date} value={row.as_of_date}>{day(row.as_of_date)}</option>)}
+        {odds && (
+          <label>
+            Вероятность
+            <select value={event} onChange={(e) => setEvent(e.target.value as typeof event)}>
+              <option value="p_up">Рост</option>
+              <option value="p_down">Снижение</option>
+            </select>
+          </label>
+        )}
+        <label>
+          Дата прогноза
+          <select value={selected ? current : ''} onChange={(e) => setDate(e.target.value)}>
+            {!selected && (
+              <option value="" disabled>
+                Нет данных
+              </option>
+            )}
+            {[...byMonth].map(([month, dates]) => (
+              <optgroup key={month} label={month.split('-').reverse().join('.')}>
+                {dates.map((r) => (
+                  <option key={r.as_of_date} value={r.as_of_date}>
+                    {day(r.as_of_date)}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
           </select>
         </label>
-        {versions && versions.length > 1 && <label>Версия модели
-          <select value={version} onChange={event => setVersion?.(event.target.value)}>
-            {versions.map(item => <option key={item}>{item}</option>)}
-          </select>
-        </label>}
+        <label>
+          Календарь
+          <input type="date" value={current} onChange={(e) => setDate(e.target.value)} />
+        </label>
+        <Button
+          label="Назад"
+          variant="ghost"
+          isDisabled={at <= 0}
+          onClick={() => setDate(points[at - 1].as_of_date)}
+        />
+        <Button
+          label="Вперёд"
+          variant="ghost"
+          isDisabled={at < 0 || at === points.length - 1}
+          onClick={() => setDate(points[at + 1].as_of_date)}
+        />
       </section>
-      <HistoryChart rows={rows} selected={selected.as_of_date} onSelect={setSelection} />
-      <section className="report-details" aria-label="Результат выбранного прогноза" aria-live="polite">
-        <section className="detail-grid">
-          <dl><dt>Прогноз</dt><dd>{percent(selected.prediction_pct)}</dd></dl>
-          <dl><dt>Факт</dt><dd>{actual === null ? 'Ожидает' : percent(actual)}</dd></dl>
-          <dl><dt>Абсолютная ошибка</dt><dd>{error}</dd></dl>
+      {!selected ? (
+        <section role="status" className="missing-day">
+          <p>За {day(current)} здесь нет прогноза.</p>
+          <Button
+            label={'Перейти к ' + day(closest.as_of_date)}
+            onClick={() => setDate(closest.as_of_date)}
+          />
         </section>
-        <p className="muted">
-          {selected.target_end ? `Пятое закрытие ${day(selected.target_end)}` :
-            published && `Получено ${published.completed} из 5 следующих закрытий`}
-        </p>
-        {published && <p className="muted">{evaluationLabels[published.evaluation_status]} · {timestamp(published.published_at_utc)} МСК · Версия {published.model_version}</p>}
-      </section>
+      ) : (
+        <>
+          <HistoryChart
+            rows={points}
+            selected={current}
+            onSelect={setDate}
+            event={odds ? event : undefined}
+          />
+          <section className="report-details" aria-label="Результат выбранного прогноза" aria-live="polite">
+            {outcome ? (
+              <>
+                <section className="detail-grid">
+                  <dl>
+                    <dt>Рост</dt>
+                    <dd>{labels[0]}</dd>
+                  </dl>
+                  <dl>
+                    <dt>Снижение</dt>
+                    <dd>{labels[1]}</dd>
+                  </dl>
+                  <dl>
+                    <dt>Равенство</dt>
+                    <dd>{labels[2]}</dd>
+                  </dl>
+                  <dl>
+                    <dt>За пять сессий</dt>
+                    <dd>
+                      {outcome.actual_return_pct == null
+                        ? 'Ожидает'
+                        : (outcome.actual_return_pct > 0 ? '+' : '') + percent(outcome.actual_return_pct)}
+                    </dd>
+                  </dl>
+                </section>
+                <Thresholds point={outcome} />
+                {outcome.actual_return_pct != null && (
+                  <p>
+                    Факт ·{' '}
+                    {outcome.actual_return_pct > 0
+                      ? 'рост'
+                      : outcome.actual_return_pct < 0
+                        ? 'снижение'
+                        : 'без изменения'}
+                  </p>
+                )}
+              </>
+            ) : (
+              <section className="detail-grid">
+                <dl>
+                  <dt>Прогноз</dt>
+                  <dd>{percent(selected.prediction_pct)}</dd>
+                </dl>
+                <dl>
+                  <dt>Факт</dt>
+                  <dd>{actual == null ? 'Ожидает' : percent(actual)}</dd>
+                </dl>
+                <dl>
+                  <dt>Ориентир за 5 сессий</dt>
+                  <dd>{percent(selected.baseline_pct)}</dd>
+                </dl>
+                <dl>
+                  <dt>Абсолютная ошибка</dt>
+                  <dd>
+                    {actual == null ? '—' : number(Math.abs(actual - selected.prediction_pct)) + ' п. п.'}
+                  </dd>
+                </dl>
+              </section>
+            )}
+            <p className="muted">
+              {selected.target_end
+                ? 'Пятое закрытие ' + day(selected.target_end)
+                : 'Получено ' + selected.completed + ' из 5 следующих закрытий'}
+            </p>
+            {selected.published_at_utc && (
+              <p className="muted">
+                {evaluationLabels[selected.evaluation_status!]} · {timestamp(selected.published_at_utc)} МСК ·
+                Версия {selected.model_version}
+              </p>
+            )}
+          </section>
+        </>
+      )}
+      {selected &&
+        (odds ? (
+          <ProbabilityMetrics event={event} rows={source.map((r) => r.outcome!)} />
+        ) : (
+          publications && (
+            <p className="journal-summary">
+              {timed.length ? (
+                <>
+                  Своевременных прогнозов с фактом {timed.length} · MAE модели {mae('prediction_pct')} п. п. ·
+                  MAE ориентира {mae('baseline_pct')} п. п.
+                </>
+              ) : (
+                'Нет завершённых своевременных прогнозов для оценки ошибки.'
+              )}
+            </p>
+          )
+        ))}
     </>
   );
 }
@@ -162,16 +470,42 @@ function TestMetrics({payload}: {payload: DashboardData}) {
   return (
     <details className="test-metrics">
       <summary>Точность методов на тесте</summary>
-      <p className="muted">MAE показывает, на сколько процентных пунктов прогнозы в среднем расходятся с фактом. Чем меньше MAE, тем точнее метод. Отрицательное смещение означает, что метод в среднем занижает волатильность, положительное — завышает.</p>
-      {payload.metrics_cohort === 'common_ohlc' && <p className="muted">Методы сравниваются на одних и тех же датах с полными данными OHLC.</p>}
+      <p className="muted">
+        MAE показывает, на сколько процентных пунктов прогнозы в среднем расходятся с фактом. Чем меньше MAE,
+        тем точнее метод. Отрицательное смещение означает, что метод в среднем занижает волатильность,
+        положительное — завышает.
+      </p>
+      {payload.method === 'ridge' && (
+        <p>
+          На валидации разница MAE с бустингом уложилась в допуск 0,01 п. п. Выбрана более простая Ridge.
+          Здесь показан результат последующей проверки.
+        </p>
+      )}
+      {payload.metrics_cohort === 'common_ohlc' && (
+        <p className="muted">Методы сравниваются на одних и тех же датах с полными данными OHLC.</p>
+      )}
       <section className="table-scroll" tabIndex={0} aria-label="Таблица точности">
         <table>
-          <thead><tr><th scope="col">Метод</th><th scope="col">Дат</th><th scope="col">MAE, п. п.</th><th scope="col">Смещение, п. п.</th></tr></thead>
+          <thead>
+            <tr>
+              <th scope="col">Метод</th>
+              <th scope="col">Дат</th>
+              <th scope="col">MAE, п. п.</th>
+              <th scope="col">Смещение, п. п.</th>
+            </tr>
+          </thead>
           <tbody>
-            {payload.metrics.map(metric => <tr key={metric.method}>
-              <th scope="row">{methods[metric.method] ?? metric.method}</th><td>{metric.rows}</td>
-              <td>{number(metric.mae_pp, 3)}</td><td>{number(metric.bias_pp, 3)}</td>
-            </tr>)}
+            {payload.metrics.map((metric) => (
+              <tr key={metric.method}>
+                <th scope="row">
+                  {methods[metric.method] ?? metric.method}
+                  {metric.method === payload.method ? ' · активная' : ''}
+                </th>
+                <td>{metric.rows}</td>
+                <td>{number(metric.mae_pp, 3)}</td>
+                <td>{number(metric.bias_pp, 3)}</td>
+              </tr>
+            ))}
           </tbody>
         </table>
       </section>
@@ -181,78 +515,144 @@ function TestMetrics({payload}: {payload: DashboardData}) {
 
 function Report({payload}: {payload: DashboardData}) {
   const [view, setView] = useState('about');
-  const [selectedVersion, setVersion] = useState('');
-  const [testDate, setTestDate] = useState('');
-  const [publishedDate, setPublishedDate] = useState('');
-  const versions = [...new Set(payload.published.map(point => point.model_version))].reverse();
-  const version = versions.includes(selectedVersion) ? selectedVersion : versions[0];
-  const published = payload.published.filter(point => point.model_version === version);
-  const timely = published.filter(point => point.evaluation_status === 'on_time' && point.target_pct !== null);
-  const mae = (field: 'prediction_pct' | 'baseline_pct') => number(timely.reduce(
-    (sum, point) => sum + Math.abs(point.target_pct! - point[field]), 0) / timely.length, 3);
+  const [task, setTask] = useState('volatility');
+  const [filters, setFilters] = useState<Record<string, FilterState>>({});
+  const context = view + task;
+  function update(change: FilterState) {
+    setFilters((previous) => ({...previous, [context]: {...previous[context], ...change}}));
+  }
+  const canShow = Boolean(
+    payload.direction || payload.direction_history?.length || payload.direction_published?.length,
+  );
+  const odds = task === 'direction' && canShow;
+  const publications = view === 'published';
+  const outcomes = (publications ? payload.direction_published : payload.direction_history) ?? [];
+  const rows: HistoryPoint[] = odds
+    ? outcomes.map((outcome) => ({
+        ...outcome,
+        outcome,
+        prediction_pct: outcome.p_up * 100,
+        target_pct: null,
+        baseline_pct: 0,
+      }))
+    : publications
+      ? payload.published
+      : payload.history;
   return (
     <section className="history" aria-labelledby="history-title">
       <article className="history-panel">
         <h2 id="history-title">История прогнозов</h2>
-        <TabList role="tablist" aria-label="История прогнозов и пояснения" value={view} onChange={setView} size="sm" hasDivider>
+        <TabList
+          role="tablist"
+          aria-label="История прогнозов и пояснения"
+          value={view}
+          onChange={setView}
+          size="sm"
+          hasDivider
+        >
           <Tab value="about" label="О прогнозе" panelId="about-panel" />
           <Tab value="published" label="Публикации" panelId="published-panel" />
           <Tab value="test" label="Тест модели" panelId="test-panel" />
         </TabList>
-        <section className="history-content" id="about-panel" role="tabpanel" aria-label="О прогнозе" hidden={view !== 'about'}>
+        <section
+          className="history-content"
+          id="about-panel"
+          role="tabpanel"
+          aria-label="О прогнозе"
+          tabIndex={0}
+          hidden={view !== 'about'}
+        >
           <article className="forecast-explainer">
-            <h3>Что такое волатильность</h3>
-            <p>IMOEX, или индекс МосБиржи, отражает движение группы российских акций. Волатильность показывает масштаб его колебаний. Рост и падение на один и тот же процент одинаково влияют на волатильность. Высокое значение помогает оценить, насколько сильно может меняться стоимость активов, связанных с индексом.</p>
-
-            <h3>Что означает число в прогнозе</h3>
-            <p>Прогноз охватывает <strong>пять следующих основных торговых сессий</strong>. Торговая сессия здесь — день, за который биржа публикует основное закрытие IMOEX. Оценка 1,2% означает, что характерный масштаб дневного изменения на этом отрезке составит около 1,2% за сессию. В отдельный день индекс может измениться слабее или сильнее этой оценки.</p>
-            <p>Чтобы узнать фактическую волатильность, после пятого закрытия берём пять процентных изменений между соседними закрытиями, возводим их в квадрат, усредняем и извлекаем корень. Так более крупные движения вносят больший вклад.</p>
-            <p>Ориентир за пять предыдущих сессий помогает сравнить прогноз с недавними колебаниями. Если «Положение в истории» равно 70%, то примерно у 70% прошлых пятисессионных периодов волатильность была ниже текущего прогноза.</p>
-
-            <h3>Как обучали модель</h3>
-            <p>Использовали официальные дневные данные МосБиржи по IMOEX. Для каждой даты рассчитали входные данные модели по уже завершившимся сессиям. Ответом для обучения стала фактическая волатильность следующих пяти сессий.</p>
-            <p>Данные разделили по времени. На ранней истории обучили модели, на следующем отрезке выбрали модель, на более позднем измерили ошибку. Сравнили линейную регрессию Ridge и градиентный бустинг с простыми ориентирами за 5 и 20 сессий. Ridge использует модуль изменения за последнюю сессию и волатильность за 5 и 22 сессии. Активный метод — <strong>{methods[payload.method] ?? payload.method}</strong>.</p>
-
-            <h3>Что происходит на сайте</h3>
-            <p>Сервис проверяет новые закрытия через ISS, интерфейс данных МосБиржи. После получения нового закрытия он пересчитывает прогноз для следующих пяти сессий. При сбое источника использует сохранённые данные. Во вкладке «Публикации» открыт журнал выданных прогнозов, а «Тест модели» показывает проверку на исторических датах.</p>
+            <h3>Как читать оценку</h3>
+            <p>
+              IMOEX отражает движение группы российских акций. Волатильность показывает масштаб колебаний
+              индекса за одну сессию. Горизонт прогноза —{' '}
+              <strong>пять следующих основных торговых сессий</strong>.
+            </p>
+            <p>
+              Например, 1,2% за сессию описывает характерное дневное изменение. Рост и снижение одинаковой
+              величины дают одинаковый вклад в волатильность.
+            </p>
+            {canShow && (
+              <p>
+                Направление сравнивает два закрытия. Например, рост с 100 до 102 означает +2% за весь период.
+                Вероятность роста в 58% описывает шанс самого события. Это условный пример.
+              </p>
+            )}
+            <details>
+              <summary>Как устроен расчёт</summary>
+              <p>
+                После пятого закрытия берём пять изменений между соседними закрытиями в процентах, возводим их
+                в квадрат, усредняем и извлекаем корень. Ориентир рассчитан так же за предыдущие пять сессий.
+              </p>
+              <p>
+                Положение в истории 70% означает, что у 70% прошлых пятисессионных периодов волатильность была
+                ниже текущего прогноза.
+              </p>
+              <p>
+                Модель {methods[payload.method] ?? payload.method} использует завершённые сессии. Для Ridge
+                берём величину последнего изменения и волатильность за 5 и 22 сессии. Параметры выбирались на
+                2024 годе, контроль начался в 2025 году.
+              </p>
+              <p>
+                ISS передаёт основные закрытия Мосбиржи. При сбое источника сервис использует сохранённый ряд.
+              </p>
+            </details>
           </article>
         </section>
-        <section className="history-content" id="published-panel" role="tabpanel" aria-label="Публикации" hidden={view !== 'published'}>
-          {view === 'published' && <>
-            <section className="forecast-explainer" aria-labelledby="publication-guide-title">
-              <h3 id="publication-guide-title">Зачем нужен журнал публикаций</h3>
-              <p>Журнал хранит прогнозы, которые сервис выдал в работе. Здесь можно проверить, какую оценку он сохранил, когда это произошло и что показали торги позже. Для проверки модели на исторических датах есть вкладка «Тест модели».</p>
-              <dl>
-                <dt>Дата прогноза</dt><dd>Дата закрытия IMOEX, от которого отсчитываются следующие пять сессий. Время под графиком показывает, когда сервис сохранил прогноз.</dd>
-                <dt>Версия модели</dt><dd>Если в журнале есть несколько версий, можно выбрать прогнозы одной из них. При одной записи за выбранную версию на графике видны отдельные точки.</dd>
-                <dt>Факт</dt><dd>Измеренная волатильность за пять сессий после даты прогноза. Она появится после пятого закрытия.</dd>
-              </dl>
-            </section>
-            <ReportDates rows={published} selection={publishedDate} setSelection={setPublishedDate}
-              version={version} versions={versions} setVersion={setVersion} />
-            <p className="journal-summary">
-              {timely.length ? <>Своевременных прогнозов с фактом {timely.length} · MAE модели {mae('prediction_pct')} п. п. · MAE ориентира {mae('baseline_pct')} п. п.</>
-                : 'Нет завершённых своевременных прогнозов для оценки ошибки.'}
-            </p>
-            <p className="history-description journal-note">MAE — средняя абсолютная ошибка. Модель сравнивается с ориентиром за пять предыдущих сессий на одних и тех же записях. В сводку входят прогнозы с известным фактом, сохранённые до даты первой из пяти сессий. При одной такой записи MAE отражает ошибку только этого прогноза.</p>
-          </>}
-        </section>
-        <section className="history-content" id="test-panel" role="tabpanel" aria-label="Тест модели" hidden={view !== 'test'}>
-          {view === 'test' && <>
-            <section className="forecast-explainer" aria-labelledby="chart-guide-title">
-              <h3 id="chart-guide-title">Как читать график</h3>
-              <p>График помогает увидеть, когда модель точно оценила колебания и когда промахнулась. По горизонтали — дата прогноза, по вертикали — волатильность в процентах за сессию. Эти даты отложили для проверки. Для каждого прогноза модель использовала только данные, доступные к выбранной дате.</p>
-              <dl>
-                <dt>Прогноз</dt><dd>Зелёный пунктир. Оценка на следующие пять торговых сессий.</dd>
-                <dt>Факт</dt><dd>Сплошная тёмная линия. Измеренная волатильность за те же пять сессий. Линия выше прогноза, когда движения оказались сильнее ожиданий.</dd>
-                <dt>Ориентир</dt><dd>Точечная линия. Волатильность за пять уже завершившихся сессий. Нажмите «Ориентир» в легенде, чтобы сравнить с ним модель.</dd>
-              </dl>
-              <p>Выберите дату в списке или нажмите на точку графика. Под графиком появится абсолютная ошибка — разница между прогнозом и фактом в процентных пунктах. «Пятое закрытие» обозначает конец периода, за который рассчитан факт.</p>
-            </section>
-            <ReportDates rows={payload.history} selection={testDate} setSelection={setTestDate} />
-            <TestMetrics payload={payload} />
-          </>}
-        </section>
+        {['published', 'test'].map((id) => (
+          <section
+            key={id}
+            id={id + '-panel'}
+            role="tabpanel"
+            aria-label={id === 'published' ? 'Публикации' : 'Тест модели'}
+            className="history-content"
+            hidden={view !== id}
+          >
+            {view === id && (
+              <>
+                {canShow && (
+                  <section className="range-controls" aria-label="Вид прогноза">
+                    <button aria-pressed={!odds} onClick={() => setTask('volatility')}>
+                      Волатильность
+                    </button>
+                    <button aria-pressed={odds} onClick={() => setTask('direction')}>
+                      Направление
+                    </button>
+                  </section>
+                )}
+                <p className="muted">
+                  {publications
+                    ? 'Оценки, сохранённые при публикации.'
+                    : 'Историческая проверка на отложенных датах.'}{' '}
+                  Выберите дату или точку графика.
+                </p>
+                <details className="forecast-explainer">
+                  <summary>Как читать график</summary>
+                  <p>
+                    {odds
+                      ? 'Линия показывает вероятность выбранного события. Точка на 100% означает, что событие произошло, на 0% — не произошло. Изменение цены указано под графиком.'
+                      : 'Пунктир показывает прогноз в процентах за сессию, сплошная линия — факт. Нажмите «Ориентир» в легенде, чтобы увидеть предыдущие пять сессий.'}
+                  </p>
+                  <p>
+                    Дата прогноза — исходное закрытие. Факт появляется после пятой сессии. Для оценки
+                    опубликованных прогнозов учитываем записи, сохранённые до даты первой целевой сессии.
+                  </p>
+                </details>
+                <ReportDates
+                  filters={filters[context] ?? {}}
+                  update={update}
+                  key={task}
+                  rows={rows}
+                  publications={publications}
+                  active={odds ? payload.direction?.model_version : payload.model_version}
+                  odds={odds}
+                />
+                {!publications && !odds && <TestMetrics payload={payload} />}
+              </>
+            )}
+          </section>
+        ))}
       </article>
     </section>
   );
@@ -260,7 +660,8 @@ function Report({payload}: {payload: DashboardData}) {
 
 async function requestDashboard(refresh: boolean, signal?: AbortSignal): Promise<DashboardData> {
   const response = await fetch(refresh ? '/api/refresh' : '/api/dashboard', {
-    method: refresh ? 'POST' : 'GET', signal,
+    method: refresh ? 'POST' : 'GET',
+    signal,
   });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   return response.json();
@@ -299,38 +700,83 @@ export default function Dashboard() {
   }, [payload]);
 
   return (
-    <Layout height="auto" content={
-      <LayoutContent padding={0} isScrollable={false}>
-        <section className="dashboard-shell" aria-labelledby="dashboard-title">
-          <header className="dashboard-masthead">
-            <section className="report-content">
-              <section className="dashboard-header" aria-label="Индекс и обновление данных">
-                <p className="market-name"><strong>IMOEX</strong><small>Индекс МосБиржи</small></p>
-                <Button label={error && !payload ? 'Повторить загрузку' : 'Обновить данные'}
-                  variant="ghost" size="lg" isLoading={loading} isDisabled={payload?.offline || waiting}
-                  onClick={() => void load(Boolean(payload))} />
+    <Layout
+      height="auto"
+      content={
+        <LayoutContent padding={0} isScrollable={false}>
+          <section className="dashboard-shell" aria-labelledby="dashboard-title">
+            <header className="dashboard-masthead">
+              <section className="report-content">
+                <section className="dashboard-header" aria-label="Индекс и обновление данных">
+                  <p className="market-name">
+                    <strong>IMOEX</strong>
+                    <small>Индекс МосБиржи</small>
+                  </p>
+                  <Button
+                    label={error && !payload ? 'Повторить загрузку' : 'Обновить данные'}
+                    variant="ghost"
+                    size="lg"
+                    isLoading={loading}
+                    isDisabled={payload?.offline || waiting}
+                    onClick={() => void load(Boolean(payload))}
+                  />
+                </section>
+                <hgroup className="dashboard-title">
+                  <h1 id="dashboard-title">
+                    {payload?.direction ? 'Прогноз движения индекса МосБиржи' : 'Прогноз волатильности'}
+                  </h1>
+                  <p>
+                    {payload?.direction
+                      ? 'Данные на ' + day(payload.direction.as_of_date) + ' · Пять следующих торговых сессий'
+                      : 'Оценка дневных колебаний на ближайшие пять торговых сессий'}
+                  </p>
+                </hgroup>
               </section>
-              <hgroup className="dashboard-title">
-                <h1 id="dashboard-title">Прогноз волатильности</h1>
-                <p>Оценка дневных колебаний на ближайшие пять торговых сессий</p>
-              </hgroup>
+            </header>
+            <section className="report-content report-workspace">
+              {error && (
+                <p className="state-message" role="alert">
+                  Не удалось получить данные.{' '}
+                  {payload &&
+                    'Показан прежний отчёт' +
+                      (payload.data.updated_at ? ' от ' + timestamp(payload.data.updated_at) + ' МСК' : '') +
+                      '. '}
+                  Попробуйте повторить запрос.
+                </p>
+              )}
+              {payload ? (
+                <>
+                  <section
+                    className={payload.direction ? 'report-grid joint-report' : 'report-grid'}
+                    aria-label="Прогноз и его история"
+                  >
+                    <Overview payload={payload} waiting={waiting} />
+                    {payload.direction && (
+                      <DirectionPanel
+                        point={payload.direction}
+                        experimental={payload.direction_status === 'experimental'}
+                      />
+                    )}
+                    <Report payload={payload} />
+                  </section>
+                  <footer className="dashboard-footer">
+                    <a href="https://www.moex.com/ru/indices">Данные Московской биржи</a>
+                    <p>
+                      {methods[payload.method] ?? payload.method} · Версия {payload.model_version}
+                    </p>
+                  </footer>
+                </>
+              ) : (
+                loading && (
+                  <p className="state-message" role="status">
+                    Загружаем прогноз и историю…
+                  </p>
+                )
+              )}
             </section>
-          </header>
-          <section className="report-content report-workspace">
-            {error && <p className="state-message" role="alert">Не удалось получить данные. Попробуйте повторить запрос.</p>}
-            {payload ? <>
-              <section className="report-grid" aria-label="Прогноз и его история">
-                <Overview payload={payload} waiting={waiting} />
-                <Report payload={payload} />
-              </section>
-              <footer className="dashboard-footer">
-                <a href="https://www.moex.com/ru/indices">Данные Московской биржи</a>
-                <p>{methods[payload.method] ?? payload.method} · Версия {payload.model_version}</p>
-              </footer>
-            </> : loading && <p className="state-message" role="status">Загружаем прогноз и историю…</p>}
           </section>
-        </section>
-      </LayoutContent>
-    } />
+        </LayoutContent>
+      }
+    />
   );
 }

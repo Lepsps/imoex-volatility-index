@@ -213,7 +213,7 @@ def publish(
             raise
 
 
-def train(snapshot: Path, out: Path) -> dict:
+def train(snapshot: Path, out: Path, *, calendar_path: Path = DEFAULT_CLOSURES) -> dict:
     rows, source = read_snapshot(snapshot)
     if source.get("expected_calendar_supplied"):
         calendar_source = "snapshot_expected_sessions"
@@ -225,7 +225,7 @@ def train(snapshot: Path, out: Path) -> dict:
             days.extend(day for day in missing if isinstance(day, str))
         covered_from, covered_till = min(days), max(days)
     else:
-        calendar_bytes = DEFAULT_CLOSURES.read_bytes()
+        calendar_bytes = calendar_path.read_bytes()
         calendar = parse_main_session_calendar(
             StringIO(calendar_bytes.decode("utf-8"), newline="")
         )
@@ -440,8 +440,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--snapshot", type=Path, default=DEFAULT_SNAPSHOT)
     parser.add_argument("--artifacts", type=Path, default=DEFAULT_ARTIFACTS)
+    parser.add_argument("--calendar", type=Path, default=DEFAULT_CLOSURES)
     args = parser.parse_args()
-    metadata = train(args.snapshot, args.artifacts)
+    metadata = train(args.snapshot, args.artifacts, calendar_path=args.calendar)
     print(json.dumps(metadata, ensure_ascii=False, indent=2))
 
 

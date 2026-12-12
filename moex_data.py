@@ -289,6 +289,12 @@ def normalize_history(
         if expected_sessions is not None
         else {day for day, main in verified.items() if main}
     )
+    if expected_sessions is None:
+        for day in unique:
+            if verified.get(day) is False:
+                raise HistoryError(f"{day}: закрытие в день без основной сессии")
+    elif expected and (extra := unique.keys() - expected):
+        raise HistoryError(f"{min(extra)}: дата отсутствует в полном расписании")
     missing = sorted(expected - unique.keys())
     result = []
     segment = 0

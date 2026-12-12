@@ -36,6 +36,7 @@ certs/
 /runtime/
 /data/*.lock
 /data/imoex_supervised.csv
+/data/imoex_supervised.meta.json
 /data/confirmed_no_main_session.csv
 /artifacts/3c071f7294160ed1/
 /static/imoex-glass-background-hd.webp

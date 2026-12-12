@@ -221,5 +221,96 @@ def main() -> None:
     print(json.dumps(info, ensure_ascii=False, indent=2))
 
 
+def direction_coverage(rows, features, targets):
+    """Provide date-level audit trails; never reveal holdout classes during selection."""
+    from features import DIRECTION_GROUPS
+
+    dates = features.as_of_date
+    end = targets.target_end
+    usable_before_test = end < TEST_START
+    all_dates, totals = [], []
+    sizes = {k: 20 for k in DIRECTION_GROUPS}
+    sizes.update(volatility=22, all=22)
+    segment = pd.Series([r.segment for r in rows], index=dates.index)
+    position = segment.groupby(segment).cumcount()
+    for name, length in sizes.items():
+        cols = direction_columns(name)
+        valid = features[cols].notna().all(axis=1)
+        cross = ((dates < VALIDATION_START) & (end >= VALIDATION_START)) | (
+            (dates < TEST_START) & (end >= TEST_START)
+        )
+        reason = np.select(
+            [
+                dates.index < length,
+                position < length,
+                ~valid,
+                dates.index >= len(rows) - HORIZON,
+                end.isna(),
+                cross,
+            ],
+            ["lookback", "gap", "missing_features", "unfinished", "gap", "boundary"],
+            default="eligible",
+        )
+        audit = targets[["as_of_date", "target_start", "target_end"]].assign(
+            group=name, reason=reason, segment=segment
+        )
+        all_dates.append(audit)
+        for year, block in audit.groupby(dates.dt.year):
+            eligible = block.index[block.reason == "eligible"]
+            part = targets.loc[eligible]
+            record = dict(
+                group=name,
+                year=year,
+                closes=len(block),
+                usable=len(part),
+                coverage=len(part) / len(block),
+                **block.reason.value_counts().to_dict(),
+            )
+            if year < TEST_START.year:
+                assert usable_before_test.loc[eligible].all()
+                for sign in ("up", "down", "flat"):
+                    record[sign] = int((part.direction == sign).sum())
+                for field in part.filter(regex="^(up|down)_"):
+                    record[field] = part[field].mean() if len(part) else None
+            totals.append(record)
+    return pd.concat(all_dates, ignore_index=True), pd.DataFrame(totals)
+
+
+def direction_columns(group):
+    from features import DIRECTION_GROUPS
+
+    groups = (
+        list(DIRECTION_GROUPS)
+        if group == "all"
+        else list(dict.fromkeys(["short", group]))
+    )
+    return [col for g in groups for col in DIRECTION_GROUPS[g]]
+
+
+def feature_audit(frame):
+    from features import DIRECTION_GROUPS
+
+    reasons = {
+        "short": "Базовый знак и накопленное изменение",
+        "trend": "Проверка продолжения тренда",
+        "momentum": "Серии и относительная сила",
+        "volatility": "Изменение масштаба колебаний",
+        "ohlc": "Положение цены внутри дня и разрыв открытия",
+        "regime": "Удалённость от недавних экстремумов",
+    }
+    return pd.DataFrame(
+        [
+            dict(
+                group=g,
+                feature=f,
+                missing=int(frame[f].isna().sum()),
+                reason=reasons[g],
+            )
+            for g, cols in DIRECTION_GROUPS.items()
+            for f in cols
+        ]
+    )
+
+
 if __name__ == "__main__":
     main()

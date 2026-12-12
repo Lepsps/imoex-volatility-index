@@ -1,5 +1,6 @@
 import hashlib
 import json
+from pathlib import Path
 
 from threadpoolctl import threadpool_limits
 
@@ -22,16 +23,17 @@ def test_release_id_depends_on_manual_break_when_price_csv_is_unchanged(tmp_path
 
     left = tmp_path / "first-release"
     right = tmp_path / "second-release"
+    calendar_path = Path("data/ridge_calendar.csv")
     with threadpool_limits(limits=1):
-        original = train(first, left)
-        changed = train(second, right)
+        original = train(first, left, calendar_path=calendar_path)
+        changed = train(second, right, calendar_path=calendar_path)
         release = left / original["model_version"]
         names = ("metadata.json", "model.joblib", *REPORT_NAMES)
         previous = {name: (release / name).read_bytes() for name in names}
         metadata_path = first.with_suffix(".meta.json")
         metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
         metadata_path.write_text(json.dumps(metadata, sort_keys=True), encoding="utf-8")
-        repeated = train(first, left)
+        repeated = train(first, left, calendar_path=calendar_path)
 
     assert {name: (release / name).read_bytes() for name in names} == previous
     assert original["model_version"] == repeated["model_version"]
@@ -40,7 +42,11 @@ def test_release_id_depends_on_manual_break_when_price_csv_is_unchanged(tmp_path
     ).read_bytes()
     assert original["model_version"] != changed["model_version"]
     assert original["timeline_sha256"] != changed["timeline_sha256"]
-    normalized, _ = training_history(first)
+    from moex_data import read_main_session_calendar
+
+    normalized, _ = training_history(
+        first, calendar=read_main_session_calendar(calendar_path)
+    )
     timeline = [[row.trade_date.isoformat(), row.segment] for row in normalized]
     assert (
         original["timeline_sha256"]
